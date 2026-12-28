@@ -1,0 +1,36 @@
+{
+  "scope": "Edição de registro",
+  "mode": "execute",
+  "rules": [
+    {
+      "id": "statusTransition",
+      "kind": "transition",
+      "label": "avanço de estado",
+      "priority": "P0",
+      "source": "Critério de aceite 1",
+      "authority": "acceptance",
+      "action": "confirmar avanço",
+      "expected": "Estado concluído",
+      "from": "Em andamento",
+      "to": "Concluído",
+      "recordRequired": true,
+      "route": "/lightning/r/Example__c/{{recordId}}/view",
+      "pageObject": "recordPage"
+    },
+    {
+      "id": "fieldVisibility",
+      "label": "visibilidade do campo adicional",
+      "observed": "o campo adicional visível",
+      "kind": "visibility",
+      "priority": "P1",
+      "source": "Comportamento atual no código",
+      "authority": "code",
+      "action": "selecionar a opção especial",
+      "condition": "Opção especial selecionada",
+      "expected": "Campo adicional visível",
+      "recordRequired": true,
+      "route": "/lightning/r/Example__c/{{recordId}}/view",
+      "pageObject": "recordPage"
+    }
+  ]
+}

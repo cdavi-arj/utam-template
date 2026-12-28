@@ -1,0 +1,12 @@
+{
+  "elements": [
+    { "name": "input", "selector": { "css": "[data-id='input']" }, "type": ["editable"], "public": true },
+    { "name": "save", "selector": { "css": "[data-id='save']" }, "type": ["clickable"], "public": true },
+    { "name": "error", "selector": { "css": "[data-id='error']" }, "nullable": true, "public": true }
+  ],
+  "steps": [
+    { "action": "set", "element": "getInput", "value": "inválido" },
+    { "action": "click", "element": "getSave" },
+    { "action": "visible", "element": "getError" }
+  ]
+}

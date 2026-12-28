@@ -1,0 +1,13 @@
+{
+  "projectRoot": ".",
+  "orgAlias": "",
+  "allowDataWrites": false,
+  "fixtureFactory": null,
+  "runnerConfig": "./wdio.conf.js",
+  "scenarioCatalog": "scenarios.json",
+  "personas": {},
+  "suites": {
+    "smoke": ["specs/*.smoke.spec.js"],
+    "regression": ["specs/*.spec.js"]
+  }
+}

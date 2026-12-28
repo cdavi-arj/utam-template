@@ -1,0 +1,13 @@
+node_modules/
+.utam-state/
+.env
+.env.*
+!.env.example
+pageObjects/
+utam-lint.sarif
+*.log
+.DS_Store
+
+# Contexto local de trabalho
+worklab.project.yml
+docs/demandas/

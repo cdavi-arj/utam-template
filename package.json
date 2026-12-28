@@ -1,0 +1,22 @@
+{
+  "name": "salesforce-utam-template",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "scripts": {
+    "utam": "node bin/utam-kit.js",
+    "compile": "utam -c utam.config.js",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@wdio/cli": "9.33.1",
+    "@wdio/local-runner": "9.33.1",
+    "@wdio/jasmine-framework": "9.33.1",
+    "@wdio/spec-reporter": "9.33.1",
+    "salesforce-pageobjects": "12.0.0",
+    "utam": "4.0.8",
+    "wdio-utam-service": "4.0.8"
+  }
+}

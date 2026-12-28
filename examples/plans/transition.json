@@ -1,0 +1,10 @@
+{
+  "elements": [
+    { "name": "advance", "selector": { "css": "[data-id='advance']" }, "type": ["clickable"], "public": true },
+    { "name": "status", "selector": { "css": "[data-id='status']" }, "nullable": true, "public": true }
+  ],
+  "steps": [
+    { "action": "click", "element": "getAdvance" },
+    { "action": "text", "element": "getStatus", "expected": "Concluído" }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "description": {"text": ["REPLACE_DESCRIPTION"]},
+  "selector": {"css": "REPLACE_ROOT_SELECTOR"},
+  "elements": [{"name": "content", "selector": {"css": "REPLACE_CONTENT_SELECTOR"}, "public": true}]
+}
