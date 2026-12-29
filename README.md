@@ -35,6 +35,17 @@ O relatório distingue resultados e cobertura dos cenários selecionados. Result
 
 Use `npm run utam -- plan --input examples/intake.json --questions-only` para ver as decisões ausentes. O agente reaproveita respostas e resolve buscas técnicas antes de perguntar. Consulte [o fluxo de perguntas](docs/intake.md).
 
+## Automação e manutenção do kit
+
+Consulte [a evolução do kit](docs/evolution.md) para avaliação local, geração a partir do intake, modelos de cenário, execução por impacto, lint de seletores, métricas e atualizações com rollback. `npm run utam -- evaluate` verifica sete exemplos determinísticos sem se conectar à Salesforce. CI executa testes, compilação UTAM, avaliações e lint.
+
+~~~bash
+npm run utam -- generate-plan --input contexto.json --answers respostas.json --dry-run
+npm run utam -- changed --base HEAD
+npm run utam -- selectors --strict
+npm run utam -- version
+~~~
+
 ## Adoção
 
 Siga [o guia de adoção](docs/adoption.md) e use [o prompt](PROMPT.md). O agente e a skill estão em `.codex/agents/` e `.agents/skills/`. Veja a [política de tokens](docs/token-policy.md).

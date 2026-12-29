@@ -1,0 +1,1 @@
+{"input":{"scope":"Registro","mode":"execute","fixtureStrategy":"factory.js","rules":[{"id":"save","kind":"persistence","action":"salvar e recarregar","expected":"persistido","authority":"acceptance","source":"AC-9","route":"/lightning/r/Account/{{id}}/view","pageObject":"recordPage"}]},"answers":{"orgAlias":"sandbox"},"expect":{"questions":["allowDataWrites"],"ready":false}}

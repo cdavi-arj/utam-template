@@ -1,0 +1,1 @@
+{"input":{"scope":"Ação restrita","rules":[{"id":"approve","kind":"permission","action":"aprovar","authority":"code"}]},"expect":{"questions":["rules.approve.persona"],"ready":false}}

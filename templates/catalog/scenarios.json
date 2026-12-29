@@ -1,0 +1,9 @@
+{
+  "text": {"description": "Confere texto exato", "plan": {"steps": [{"action":"text","element":"{{element}}","expected":"{{expected}}"}]}},
+  "visibility": {"description": "Confere visibilidade inicial", "plan": {"steps": [{"action":"{{visibility}}","element":"{{element}}"}]}},
+  "required": {"description": "Confere atributo de obrigatoriedade", "plan": {"steps": [{"action":"attribute","element":"{{element}}","attribute":"aria-required","expected":"true"}]}},
+  "invalid": {"description": "Submete entrada inválida e verifica mensagem", "plan": {"steps": [{"action":"set","element":"{{input}}","value":"{{value}}"},{"action":"click","element":"{{save}}"},{"action":"text","element":"{{error}}","expected":"{{expected}}"}]}},
+  "persistence": {"description": "Salva, recarrega e verifica valor", "plan": {"steps": [{"action":"set","element":"{{input}}","value":"{{value}}"},{"action":"click","element":"{{save}}"},{"action":"reload"},{"action":"text","element":"{{output}}","expected":"{{expected}}"}]}},
+  "transition": {"description": "Aciona transição e verifica estado", "plan": {"steps": [{"action":"click","element":"{{action}}"},{"action":"text","element":"{{status}}","expected":"{{expected}}"}]}},
+  "permission": {"description": "Verifica acesso com persona autenticada", "plan": {"persona":"{{persona}}","steps":[{"action":"{{visibility}}","element":"{{element}}"}]}}
+}

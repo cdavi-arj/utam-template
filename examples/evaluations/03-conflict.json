@@ -1,0 +1,1 @@
+{"input":{"scope":"Conta","rules":[{"id":"status","kind":"text","action":"abrir registro","expected":"Ativo","authority":"acceptance","conflict":true}]},"expect":{"questions":["rules.status.expected"],"ready":false}}

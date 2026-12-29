@@ -1,0 +1,1 @@
+{"input":{"scope":"Conta","mode":"plan","rules":[{"id":"status","kind":"text","action":"abrir registro","expected":"Ativo","authority":"acceptance","source":"AC-1"}]},"expect":{"questions":[],"ready":true}}

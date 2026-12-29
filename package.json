@@ -1,6 +1,6 @@
 {
   "name": "salesforce-utam-template",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "engines": {
     "node": ">=24.22.1 <25"
@@ -8,7 +8,10 @@
   "scripts": {
     "utam": "node bin/utam-kit.js",
     "compile": "utam -c utam.config.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "release:manifest": "node scripts/release-manifest.js",
+    "evaluate": "node bin/utam-kit.js evaluate",
+    "release:check": "node scripts/release-manifest.js --check"
   },
   "devDependencies": {
     "@wdio/cli": "9.33.1",

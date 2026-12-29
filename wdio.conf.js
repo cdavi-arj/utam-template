@@ -10,8 +10,8 @@ const cfg = config();
 const options = JSON.parse(process.env.UTAM_SELECTION || '{"suite":"smoke"}');
 const selection = select(cfg, options);
 if (!cfg.orgAlias) throw new Error('Configure SF_ORG_ALIAS.');
-const grepIds = (options.scenario || options.component) ? selection.expected.map(item => item.id) : [];
-if ((options.scenario || options.component) && !grepIds.length) throw new Error('Seleção sem cenários catalogados.');
+const grepIds = (options.scenario || options.component || options.ids) ? selection.expected.map(item => item.id) : [];
+if ((options.scenario || options.component || options.ids) && !grepIds.length) throw new Error('Seleção sem cenários catalogados.');
 if (grepIds.some(id => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id))) throw new Error('ID inválido.');
 exports.config = {
   runner: 'local', specs: selection.files, maxInstances: 1,

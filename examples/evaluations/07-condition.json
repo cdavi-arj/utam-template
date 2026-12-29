@@ -1,0 +1,1 @@
+{"input":{"scope":"Menu","rules":[{"id":"menu","kind":"visibility","action":"abrir menu","authority":"code","condition":"Status ativo"}]},"answers":{"rules.menu.expected":"conditional"},"expect":{"questions":["rules.menu.visibilityCondition"],"ready":false}}

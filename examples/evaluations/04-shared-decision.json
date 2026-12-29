@@ -1,0 +1,1 @@
+{"input":{"scope":"Conta","rules":[{"id":"label","kind":"text","action":"abrir","authority":"code","decisionKey":"status"},{"id":"badge","kind":"text","action":"consultar","authority":"code","decisionKey":"status"}]},"answers":{"decisions.status.expected":"Ativo"},"expect":{"questions":[],"ready":true}}
