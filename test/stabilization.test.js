@@ -1104,3 +1104,196 @@ test('consulta ao registro exige fábrica antes de abrir o navegador', t => {
   check({});
   assert.throws(() => check({ fixtureFactory: null }), /fixtureFactory/);
 });
+
+// WebDriver simulado: o alvo está num contêiner com rolagem interna, sob uma barra fixa.
+// A rolagem do WebdriverIO usa a roda no ponto do alvo, capturada pela barra, e não o move.
+// Só o scrollIntoView do DOM, chamado por script, rola o contêiner.
+function page(t, { overlay = false, box = true, fail, left = 10 } = {}) {
+  const { createUtamMixinCtor, ClickableUtamElement, EditableUtamElement } = require('@utam/core');
+  const { ElementWdioAdapter } = require('wdio-utam-service/adapters/element-adapter');
+  const seen = { native: 0, script: 0, wheel: 0, typed: [], scrolls: [] };
+  let top = 617;
+  const covered = () => overlay === true || top + 20 > 540 || (overlay && overlay-- > 0);
+  const bar = { parentNode: null };
+  const node = { parentNode: null,
+    scrollIntoView: options => { seen.scrolls.push(options); top = 300; },
+    getClientRects: () => box ? [{ left, top, width: 120, height: 40 }] : [] };
+  const target = {
+    node, isDisplayed: async () => true, isExisting: async () => true,
+    scrollIntoView: async () => { seen.wheel++; },
+    click: async () => {
+      if (fail) throw new Error(fail);
+      if (covered()) throw new Error('element click intercepted: Other element would receive the click: <ul>');
+      seen.native++;
+    },
+    setValue: async value => { if (fail) throw new Error(fail); seen.typed.push(value); }
+  };
+  global.browser = { url() {},
+    execute: async (script, element) => {
+      if (!element) return true;
+      Object.assign(global, { innerWidth: 900, innerHeight: 600,
+        document: { elementFromPoint: x => x >= 900 ? null : covered() ? bar : node } });
+      try { return script(element.node); }
+      finally { for (const name of ['innerWidth', 'innerHeight', 'document']) delete global[name]; }
+    },
+    async waitUntil(check) { while (!await check()) await new Promise(done => setTimeout(done, 20)); } };
+  t.after(() => { delete global.browser; delete global.utam; });
+  const driver = { executeScript: async () => { seen.script++; } };
+  const Control = createUtamMixinCtor(ClickableUtamElement, EditableUtamElement);
+  const control = new Control(driver, new ElementWdioAdapter(target, driver));
+  control.isVisible = async () => true;
+  global.utam = { load: () => ({ getControl: () => control, getContent: () => ({ getText: () => 'Ativo' }) }) };
+  return { seen, control };
+}
+async function actOn(cfg, load, action, timeoutMs) {
+  try {
+    await load('scenario-runner').execute({ ...cfg, allowUiWrites: true }, {}, { route: rule.route, scenarioId: 'panel',
+      steps: [{ action, element: 'getControl', value: 'x', timeoutMs }, text] });
+  } catch (error) { return error; }
+}
+
+test('click e set rolam pela API do DOM, inclusive em contêiner interno sob barra fixa', async t => {
+  const { cfg, load } = isolated(t);
+  for (const action of ['click', 'set']) {
+    const { seen } = page(t);
+    assert.equal(await actOn(cfg, load, action), undefined);
+    assert.deepEqual(seen.scrolls, [{ block: 'center', inline: 'center' }]);
+    assert.deepEqual([seen.wheel, seen.script], [0, 0]);
+    assert.deepEqual([seen.native, seen.typed], action === 'click' ? [1, []] : [0, ['x']]);
+  }
+});
+
+test('clique do executor é nativo e não atravessa o que cobre o alvo', async t => {
+  const { cfg, load } = isolated(t);
+  const covered = page(t, { overlay: true });
+  const error = await actOn(cfg, load, 'click', 300);
+  assert.equal(error.category, 'click-intercepted');
+  assert.match(error.message, /Passo 1 \(click\): Clique interceptado/);
+  assert.deepEqual([covered.seen.native, covered.seen.script], [0, 0]);
+  const uncovered = page(t, { overlay: 2 });
+  assert.equal(await actOn(cfg, load, 'click'), undefined);
+  assert.deepEqual([uncovered.seen.native, uncovered.seen.script], [1, 0]);
+});
+
+test('recusa do driver em click e set tem mensagem fixa e não leva HTML ao relatório', async t => {
+  const { cfg, load } = isolated(t);
+  const reports = load('report');
+  const messages = ['element not interactable: <div>CLIENTE PRIVADO</div>',
+    'Element <div id="t"><button>CLIENTE PRIVADO</button></div> did not become interactable',
+    'invalid element state: <input value="CLIENTE PRIVADO">',
+    'WebDriverError: unexpected <input value="CLIENTE PRIVADO">'];
+  let run = 0;
+  for (const action of ['click', 'set']) {
+    for (const [index, fail] of [...messages, null].entries()) {
+      page(t, fail ? { fail } : { box: false });
+      const error = await actOn(cfg, load, action, 100);
+      assert.equal(error.category, index === 3 ? 'infrastructure' : 'not-interactable');
+      process.env.UTAM_EXECUTION_ID = (++run).toString(16).padStart(24, 'd');
+      reports.begin({}, process.env.UTAM_EXECUTION_ID, [{ id: 'panel' }]);
+      const row = reports.event({ title: '[panel]' }, { passed: false, error });
+      assert.equal(row.diagnostic.category, error.category);
+      assert.doesNotMatch(error.message + JSON.stringify(row), /PRIVADO|<div|<button|<input/);
+    }
+  }
+});
+
+test('timeoutMs limita a soma da espera por visibilidade e das repetições', async t => {
+  const { cfg, load } = isolated(t);
+  const { control, seen } = page(t, { overlay: true });
+  const visibleAt = Date.now() + 1500;
+  control.isVisible = async () => Date.now() >= visibleAt;
+  const started = Date.now();
+  assert.equal((await actOn(cfg, load, 'click', 2000)).category, 'click-intercepted');
+  // Prazos separados levariam ao menos 3500 ms.
+  assert.ok(Date.now() - started < 3200, String(Date.now() - started));
+  assert.equal(seen.native, 0);
+});
+
+test('método próprio de Page Object roda uma única vez, mesmo com erro que se repetiria', async t => {
+  const { cfg, load } = isolated(t);
+  const { control } = page(t);
+  for (const fail of ['stale element reference', 'element not interactable', 'element click intercepted']) {
+    for (const [action, method] of [['click', 'click'], ['set', 'setText'], ['set', 'clearAndType']]) {
+      let saves = 0;
+      // O método grava e só depois falha num passo interno.
+      const composed = { element: control.element, isVisible: async () => true,
+        [method]: async () => { saves++; throw new Error(fail); } };
+      global.utam = { load: () => ({ getControl: () => composed }) };
+      const error = await actOn(cfg, load, action, 600);
+      assert.equal(saves, 1, action + ' ' + fail);
+      assert.match(error.message, /Passo 1/);
+    }
+  }
+});
+
+test('alvo parcialmente fora da tela é medido pela parte visível', async t => {
+  const { cfg, load } = isolated(t);
+  const { seen } = page(t, { left: 860 });
+  assert.equal(await actOn(cfg, load, 'click', 300), undefined);
+  assert.equal(seen.native, 1);
+});
+
+test('limpeza remove HTML das linhas do driver e mantém a mensagem', () => {
+  const { clean } = require('../lib/sanitize');
+  const line = 'ERROR webdriver: WebDriverError: element click intercepted: Element <button title="Dado Cliente" ' +
+    'data-sid="x>y">...</button> is not clickable at point (1, 2). Other element would receive the click: ' +
+    "<div class='Maria'><span aria-label=Joao>Ana</span></div> when running element/click";
+  const result = clean(line);
+  assert.doesNotMatch(result, /Dado|Cliente|x>y|Maria|Joao|Ana/);
+  assert.match(result, /click intercepted: Element \[html button\] is not clickable.*receive the click: \[html div\] when running/);
+  for (const cut of ['Element <button title="Dado Cliente', 'Element <a href=\\"Dado Cliente\\">', '<input value="Dado Cliente">'])
+    assert.doesNotMatch(clean(cut), /Dado|Cliente/);
+  assert.equal(clean('esperado 1 < 2 em <anonymous>'), 'esperado 1 < 2 em <anonymous>');
+});
+
+test('limpeza cobre texto entre tags sem fechamento sem destruir mensagens comuns', () => {
+  const { clean } = require('../lib/sanitize');
+  for (const markup of ['<div>Maria<br>Silva</div>', '<div>Maria<input>Silva</div>', '<ul><li>Maria<li>Silva</ul>',
+    '<div class="a">Maria Silva', '<div>Maria<br>Silva', '<lightning-input>Maria<br>Silva</lightning-input>',
+    '<br>Maria Silva</div>', '<nome>Maria Silva</nome>'])
+    assert.doesNotMatch(clean('Falha em ' + markup), /Maria|Silva/, markup);
+  assert.equal(clean('antes <div>Ana<br>Silva</div> depois <input value="x"> fim'), 'antes [html div] depois [html input] fim');
+  for (const message of ['esperado a < b e c > d', 'valor <b && c', 'Array<string> e Promise<void>', 'at <anonymous>:1:2',
+    'use <alias> aqui'])
+    assert.equal(clean(message), message);
+  assert.equal(clean('a tag <div> não foi achada'), 'a tag [html div] não foi achada');
+  assert.equal(clean('falha de maria.silva@example.com.'), 'falha de [e-mail omitido].');
+});
+
+test('limpeza é linear em linhas grandes sem espaço', () => {
+  const { clean, opensTag } = require('../lib/sanitize');
+  const size = 80000, fill = unit => unit.repeat(Math.ceil(size / unit.length));
+  for (const text of [fill('a'), fill('a.'), fill('a@'), fill('a') + '@', 'a@' + fill('a.'), fill('<div>'), fill('<a'),
+    fill('<a '), fill('<a x="'), fill('</a'), fill('<') , '<a' + ' '.repeat(size), '<div>'.repeat(30000) + '</div>'.repeat(30000),
+    fill('sid'), fill('1-')]) {
+    const started = performance.now();
+    clean(text);
+    opensTag(text);
+    assert.ok(performance.now() - started < 1000, text.slice(0, 12) + ' ' + Math.round(performance.now() - started) + ' ms');
+  }
+});
+
+test('tags apenas citadas mantêm o motivo e a categoria é lida antes da limpeza', async t => {
+  const { cfg, load } = isolated(t);
+  const { clean } = require('../lib/sanitize');
+  assert.equal(clean('element <c-card> inside <c-list>: no such element'),
+    'element [html c-card] inside [html c-list]: no such element');
+  assert.doesNotMatch(clean('element <c-card> inside <div>Maria</div>: <ul><li>Silva'), /Maria|Silva/);
+  const { execute } = load('scenario-runner');
+  global.browser = { url() {}, async waitUntil(check) { if (!await check()) throw new Error('timeout'); } };
+  t.after(() => { delete global.browser; delete global.utam; });
+  for (const markup of ['<div><br>Maria Silva', '<ul> <li> Maria <li> Silva', '<div><span>Maria</span>Silva'])
+    assert.doesNotMatch(clean('Falha em ' + markup), /Maria|Silva/, markup);
+  // O texto da tela não escolhe a categoria quando a mensagem limpa já a indica.
+  global.utam = { load: () => ({ getContent: () => { throw new Error('Element <div>Conta massa network</div> no such element'); } }) };
+  global.browser = { url() {}, async waitUntil(check) { if (!await check()) throw new Error('timeout'); } };
+  await assert.rejects(execute(cfg, {}, { route: rule.route, scenarioId: 'panel', steps: [text] }),
+    error => error.category === 'test');
+  // A limpeza descarta o que vem depois de um elemento aberto, mas a categoria se mantém.
+  for (const message of ['element <c-card> inside <c-list>: no such element', '<div class="a">Maria: no such element']) {
+    global.utam = { load: () => ({ getContent: () => { throw new Error(message); } }) };
+    await assert.rejects(execute(cfg, {}, { route: rule.route, scenarioId: 'panel', steps: [text] }),
+      error => error.category === 'test' && !error.message.includes('Maria'));
+  }
+});
+

@@ -1,8 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { manifest, allowed } = require('../lib/upgrade');
+const { manifest, allowed, rootFiles } = require('../lib/upgrade');
 const { root } = require('../lib/config');
-const files = ['package.json','package-lock.json','utam.config.js','wdio.conf.js','README.md','PROMPT.md','AGENTS.md','.gitignore','utam.project.example.json'];
+const files = [...rootFiles];
 function visit(dir) {
   for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
     const rel = dir + '/' + entry.name;

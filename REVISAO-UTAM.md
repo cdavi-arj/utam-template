@@ -596,3 +596,38 @@ Na conversa original, a sugestão de modelos foi Astra 6.3 com raciocínio alto 
 ~~~
 
 **Primeira ação de implementação** — reproduzir C01 em `test/kit.test.js` com um filho reassociado ao mesmo pai sintético e C02 com uma falha de preparação diante do launcher. Esses dois casos delimitam as proteções de dados e execução antes das demais mudanças.
+## Estabilização para adoção, versão 1.3.0, 30/12/2026
+
+Base `b4d4507`. A versão candidata está na árvore de trabalho, ainda sem commit. Inclua no commit os sete arquivos novos: `.npmrc`, `lib/assemble.js`, `lib/check.js`, `lib/identity.js`, `lib/load-check.js`, `lib/node-version.js` e `test/adoption.test.js`. Sem eles, `git archive` gera uma cópia incompleta e o passo novo da CI falha. A revisão aprovada é a rev10, de fingerprint `c3c2dac20f4764a8`. Claude Opus aprovou a rev9 e o Codex aprovou a rev10. Ele é o sha256 de `git diff HEAD -- . ':!REVISAO-UTAM.md'` mais o conteúdo dos arquivos não rastreados.
+
+| ID | Problema | Correção |
+|---|---|---|
+| K1, R1–R3, R9–R11 | O `click()` do UTAM troca, sem aviso, um clique interceptado por um clique via JavaScript. No piloto, a barra de utilitários cobria o "Edit Description" | O executor genérico rola o alvo com o `scrollIntoView` do DOM, confere se outro elemento cobre o ponto do clique e usa o clique nativo. Só repete em elemento básico do UTAM, dentro do prazo único `timeoutMs`. Métodos compostos rodam uma vez. Criou as categorias `click-intercepted` e `not-interactable` |
+| R12–R21 | HTML do driver chegava ao console, ao live log e ao relatório | `clean()` neutraliza HTML em passada linear. O launcher junta no máximo 10 linhas de um atributo aberto. A categoria vem da mensagem limpa |
+| F1, F2, F8, F10, N2 | Faltava um modo suportado para consumidor em repositório separado | Novo `assemble`. Ele copia os arquivos do manifesto conferindo os hashes, acrescenta os do consumidor e grava a config com permissão 0600. Também compila, roda `check` e grava a origem. Exclui `.env*`, `.npmrc`, chaves e certificados. A documentação descreve três layouts |
+| F4, R4, N3 | Não havia como provar a versão em uso | `version` informa a versão, o digest do manifesto e o estado dos arquivos. Também confere os digests do consumidor, das configs e dos Page Objects compilados. Sai com código 1 quando há divergência |
+| F5, F6, F7, F15 | `upgrade` podia rebaixar a versão sem aviso, saía com código 0 em conflito e não validava cenários | O `upgrade` recusa downgrade, sai com código diferente de zero em conflito e roda `check` no alvo. `check` é um comando offline. O rollback repetido é idempotente |
+| N1, R19, R22–R28 | Com `UTAM_PROJECT_CONFIG` externo, `run` chamava `sf` e o navegador antes de falhar | Com o runner padrão, o preflight carrega cada spec em um processo filho, sem `SF_*`, sem rede e com prazo de 5 s. Só recusa quando falta um módulo pedido por arquivo do projeto, e isso acontece antes de `sf`, da fábrica e do WebDriver. Com runner próprio, a conferência não roda e a carga fica com esse runner |
+| X1, X2 | O rollback do `assemble` apagava o destino inteiro. A conferência de carga ignorava helpers do consumidor em `lib/` | A montagem é feita em uma pasta temporária e publicada com `rename` só se o destino continuar vazio. Só os caminhos do manifesto contam como arquivos do kit |
+| F3, F9, F11–F14, R5–R8 | `selectors` lia o `src` do kit. A config local não era ignorada pelo Git. `init` ignorava `UTAM_PROJECT_CONFIG`. Node 25 era aceito | `selectors` segue a config. `utam.project.json` entrou no `.gitignore`. `init` respeita `UTAM_PROJECT_CONFIG`. A versão do Node passa a ser conferida pela guarda na CLI e pelo `.npmrc`. O `assemble` recusa links simbólicos. A CI roda `version`, `check` e um smoke de `assemble` |
+
+**Local, Node 24.24.0.** 144/144 testes. `compile`, `evaluate`, `selectors --strict`, `release:check --strict`, `check` e `version` terminaram com código 0. Também terminaram com código 0 os 12 passos do README em uma cópia limpa. A CI foi simulada com Node 24.22.1 no macOS. A CI remota não foi executada.
+
+**Piloto em `pocseguros`, montado com `assemble`, sem alterar o piloto.**
+
+| Execução | Kit | Resultado |
+|---|---|---|
+| Linha de base: smoke e regression | 1.2.0, `b4d4507`, `montar.js` | 2/2 e 6/6, código 0, limpeza concluída, sem resíduos. Dois cliques interceptados |
+| Regression em cada revisão intermediária | 1.3.0, da rev1 à rev9 | Sempre 6/6, código 0, limpeza concluída, sem resíduos e nenhum clique interceptado |
+| Smoke e regression, duas sessões independentes | 1.3.0, rev10 | 2/2 e 6/6 nas duas, código 0, limpeza concluída, sem resíduos, nenhum HTML nos logs |
+
+**Patch proposto para o piloto, aprovado e ainda não aplicado.** Ele remove o `montar.js` e passa o README a usar `assemble`. Aplique só depois do commit do kit 1.3.0.
+
+**Riscos e pendências não bloqueantes.**
+- R29: um SIGTERM durante a conferência de um spec em laço infinito deixa o processo filho órfão.
+- Com runner próprio, a conferência de carga não roda.
+- Um `require` dentro de `describe` não é conferido.
+- `wdio run` chamado diretamente cria massa antes de falhar no layout 3. A documentação orienta a usar `npm run utam -- run`.
+- Click e set de Page Object próprio mantêm o fallback JavaScript do UTAM.
+- Windows e CI remota não foram exercitados.
+- Restam 29 alertas do `npm audit` em dependências de desenvolvimento.

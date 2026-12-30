@@ -10,12 +10,13 @@ const { spawn, execFileSync } = require('node:child_process');
 const exec = promisify(require('node:child_process').execFile);
 const root = path.resolve(__dirname, '..');
 
-async function setup(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-launch-'));
+async function setup(t, target) {
+  const dir = target || fs.mkdtempSync(path.join(os.tmpdir(), 'utam-launch-'));
+  fs.mkdirSync(dir, { recursive: true });
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
   const put = (name, data) => fs.writeFileSync(path.join(dir, name), typeof data === 'string' ? data : JSON.stringify(data));
   const read = name => fs.readFileSync(path.join(dir, name), 'utf8');
-  for (const item of ['bin', 'lib', 'templates', 'wdio.conf.js', 'utam.config.js', 'utam.project.example.json', 'examples'])
+  for (const item of ['package.json', 'kit-manifest.json', 'bin', 'lib', 'templates', 'wdio.conf.js', 'utam.config.js', 'utam.project.example.json', 'examples'])
     fs.cpSync(path.join(root, item), path.join(dir, item), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   fs.copyFileSync(path.join(root, 'test/fake-sf.js'), path.join(dir, 'sf'));
@@ -216,9 +217,12 @@ test('ambiente recusado e autorização ausente bloqueiam antes do worker', asyn
 test('falha de spec com segredos fictícios não vaza em nenhum canal', async t => {
   const { cli, latest, put, dir } = await setup(t);
   put('specs/localCheck.smoke.spec.js', "it('[localCheck] https://example.invalid/?sid=FAKE_SECRET', () => " +
-    "{ throw new Error('Authorization: Bearer FAKE_SECRET\\nCookie: sid=FAKE_SECRET'); });");
+    "{ console.log('ERROR webdriver: element click intercepted: Element <button title=\\\"Dado\\nCliente\\\">...</button> is not clickable'); " +
+    "throw new Error('Authorization: Bearer FAKE_SECRET\\nCookie: sid=FAKE_SECRET'); });");
   await assert.rejects(cli('run'), error => {
     assert.match(error.stdout, /localCheck/);
+    assert.match(error.stdout, /click intercepted: Element \[html button\] is not clickable/);
+    assert.doesNotMatch(error.stdout + error.stderr, /Dado|Cliente/);
     assert.doesNotMatch(error.stdout + error.stderr, /FAKE_SECRET/);
     return true;
   });
@@ -357,3 +361,168 @@ test('run --changed bloqueia entrada fora do Git e rota inválida não prepara m
   assert.equal(JSON.parse(read('state.json')).counter, 0);
   assert.equal(fs.existsSync(path.join(dir, 'worker.started')), false);
 });
+
+test('repasse do console não perde linhas e junta só atributo aberto', async () => {
+  const { forward } = require('../lib/launch');
+  const { Readable } = require('node:stream');
+  const { finished } = require('node:stream/promises');
+  async function pass(lines) {
+    let output = '';
+    const input = Readable.from([lines.join('\n') + '\n']);
+    forward(input, { write: text => { output += text; } });
+    await finished(input);
+    await new Promise(setImmediate);
+    return output.trimEnd().split('\n');
+  }
+  const filler = Array.from({ length: 30 }, (_, index) => 'linha ' + index + ' ' + 'x'.repeat(100));
+  for (const first of ['valor <palavra', 'valor <b c', 'valor <div title="aberto']) {
+    const output = await pass([first, ...filler]);
+    assert.equal(output.length, 31, first);
+    assert.deepEqual(output.slice(1), filler);
+  }
+  assert.deepEqual(await pass(['Element <button title="Dado', 'Cliente">...</button> não clicável', 'fim']),
+    ['Element [html button] não clicável', 'fim']);
+});
+
+test('run recusa o que o kit não carrega antes de sf, massa e navegador', async t => {
+  const { dir, put, cfg, env, requests, latest } = await setup(t);
+  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-consumer-'));
+  t.after(() => fs.rmSync(consumer, { force: true, recursive: true }));
+  const write = (name, data) => fs.writeFileSync(path.join(consumer, name), typeof data === 'string' ? data : JSON.stringify(data));
+  const called = path.join(dir, 'sf.called'), loaded = path.join(dir, 'factory.loaded');
+  fs.writeFileSync(path.join(dir, 'sf'), '#!/bin/sh\necho "$@" >> "' + called + '"\nexit 1\n');
+  const factory = "require('node:fs').writeFileSync(" + JSON.stringify(loaded) + ", 'x'); exports.create = () => ({});";
+  write('utam.project.json', { ...cfg, suites: { smoke: ['*.spec.js'] }, fixtureFactory: './factory.js', allowDataWrites: true });
+  write('scenarios.json', [{ id: 'external', spec: 'external.spec.js', writes: false }]);
+  write('external.spec.js', "const { config } = require('../lib/config');\nit('[external] leitura', () => {});");
+  write('factory.js', factory);
+  execFileSync('git', ['init', '-q'], { cwd: consumer });
+  execFileSync('git', ['add', '.'], { cwd: consumer });
+  execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base'], { cwd: consumer });
+  async function refused(args, message, extra = {}) {
+    await assert.rejects(exec(process.execPath, ['bin/utam-kit.js', 'run', ...args],
+      { cwd: dir, env: { ...env, ...extra }, timeout: 20000 }), error => {
+      assert.match(error.stderr, message);
+      assert.match(error.stderr, /assemble \(docs\/adoption\.md, layout 2\)/);
+      assert.match(error.stdout, /limpeza not-started/);
+      return true;
+    });
+    assert.equal(latest().status, 'blocked');
+    assert.equal(latest().failure.phase, 'preflight');
+    assert.equal(latest().cleanupStatus, 'not-started');
+    for (const file of [called, loaded, path.join(dir, 'worker.started')]) assert.equal(fs.existsSync(file), false, file);
+    assert.deepEqual(requests, []);
+  }
+  const external = { UTAM_PROJECT_CONFIG: path.join(consumer, 'utam.project.json') };
+  await refused([], /não carrega \.\.\/lib\/config/, external);
+  write('external.spec.js', "const { config } = require('../lib/config');\nit('[external] alterado', () => {});");
+  await refused(['--changed', '--allow-unmapped'], /não carrega \.\.\/lib\/config/, external);
+  put('specs/localCheck.smoke.spec.js', "require('../pageObjects/ausente'); it('[localCheck] x', () => {});");
+  await refused([], /não carrega \.\.\/pageObjects\/ausente/);
+  // Desestruturação em várias linhas, carga por um helper e import também são conferidos.
+  write('external.spec.js', "const {\n  config\n} = require('../lib/config');\nit('[external] leitura', () => {});");
+  await refused(['--changed', '--allow-unmapped'], /não carrega \.\.\/lib\/config/, external);
+  put('scenarios.json', [{ id: 'localCheck', spec: 'specs/localCheck.smoke.spec.js', writes: false }]);
+  put('specs/helper.js', "require('./sumiu');");
+  put('specs/localCheck.smoke.spec.js', "require('./helper'); it('[localCheck] x', () => {});");
+  await refused([], /não carrega \.\/sumiu, usado por .*helper\.js/);
+  // Um helper do consumidor em lib/ não é arquivo do kit.
+  put('lib/consumer-helper.js', "require('./sumiu-lib');");
+  put('specs/localCheck.smoke.spec.js', "require('../lib/consumer-helper'); it('[localCheck] x', () => {});");
+  put('factory.js', factory);
+  put('utam.project.json', { ...cfg, fixtureFactory: './factory.js', allowDataWrites: true });
+  await refused([], /não carrega \.\/sumiu-lib, usado por .*lib.consumer-helper\.js/);
+  put('utam.project.json', { ...cfg, fixtureFactory: './ausente.js', allowDataWrites: true });
+  await refused([], /não carrega \.\/ausente\.js/);
+});
+
+test('conferência de carga só recusa módulo ausente e não alcança a org', async t => {
+  const { dir, put, cli, latest } = await setup(t);
+  put('specs/helper.ts', 'const value: string = \'ok\'; module.exports = value;');
+  put('specs/localCheck.smoke.spec.js', [
+    "const value = require('./helper');",
+    "try {", "  const brace = '}';", "  require('./opcional');", "} catch {}",
+    "it('[localCheck] helper', () => expect(value).toBe('ok'));"].join('\n'));
+  await cli('run');
+  assert.equal(latest().status, 'passed');
+  // Um erro que não é de módulo ausente fica para o runner; a carga não chama a CLI nem vê SF_*.
+  const probe = path.join(dir, 'probe.txt');
+  put('specs/localCheck.smoke.spec.js', [
+    "const fs = require('node:fs');",
+    "if (!process.env.UTAM_EXECUTION_ID) {",
+    "  let called = 'bloqueado';",
+    "  try { require('node:child_process').execFileSync('sf', ['org', 'display']); called = 'chamou'; } catch {}",
+    "  fs.writeFileSync(" + JSON.stringify(probe) + ", called + ' ' + Object.keys(process.env).filter(key => /^SF_/.test(key)).length);",
+    "  throw new TypeError('só na carga');",
+    "}",
+    "it('[localCheck] segue', () => expect(true).toBe(true));"].join('\n'));
+  await cli('run');
+  assert.equal(latest().status, 'passed');
+  assert.equal(fs.readFileSync(probe, 'utf8'), 'bloqueado 0');
+});
+
+test('consumidor com o kit em .utam-kit executa arquivos fora da raiz do kit', async t => {
+  const consumer = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-layout1-'));
+  t.after(() => fs.rmSync(consumer, { force: true, recursive: true }));
+  const { dir, put, cfg, env, latest, read } = await setup(t, path.join(consumer, '.utam-kit'));
+  const e2e = path.join(consumer, 'e2e');
+  fs.mkdirSync(e2e);
+  const write = (name, data) => fs.writeFileSync(path.join(consumer, name), typeof data === 'string' ? data : JSON.stringify(data));
+  write('e2e/factory.js', "exports.create = c => ({ accountId: c.create('Account', { Name: c.run }) });");
+  write('e2e/obs.js', 'module.exports = async () => undefined;');
+  // Cargas opcionais e comentadas não impedem a execução.
+  const spec = kit => [
+    "const { config } = require('" + kit + "/lib/config');",
+    "try { require('./opcional'); } catch {}",
+    "try {", "require('./outro');", "} catch {}",
+    '/*', "require('./antigo');", '*/',
+    "// require('./velho');",
+    "it('[external] leitura', () => expect(true).toBe(true));"].join('\n');
+  write('e2e/external.spec.js', spec('../.utam-kit'));
+  const rows = [{ id: 'external', spec: '../e2e/external.spec.js', writes: false }];
+  write('e2e/scenarios.json', rows);
+  const state = JSON.parse(read('state.json'));
+  put('state.json', { ...state, counter: 0 });
+  put('utam.project.json', { ...cfg, projectRoot: '..', suites: { smoke: ['../e2e/*.spec.js'] }, allowDataWrites: true,
+    scenarioCatalog: '../e2e/scenarios.json', fixtureFactory: '../e2e/factory.js', appObserver: '../e2e/obs.js' });
+  async function passes(extra = {}) {
+    try { await exec(process.execPath, ['bin/utam-kit.js', 'run'], { cwd: dir, env: { ...env, ...extra }, timeout: 20000 }); }
+    catch (error) { assert.fail(error.stdout + error.stderr); }
+    assert.equal(latest().status, 'passed');
+    assert.equal(latest().coverage.passed, 1);
+  }
+  await passes();
+  assert.equal(latest().cleanupStatus, 'completed');
+  // Configuração na raiz do consumidor.
+  write('utam.project.json', { ...cfg, suites: { smoke: ['e2e/*.spec.js'] }, scenarioCatalog: 'e2e/scenarios.json' });
+  write('e2e/scenarios.json', [{ ...rows[0], spec: 'e2e/external.spec.js' }]);
+  await passes({ UTAM_PROJECT_CONFIG: path.join(consumer, 'utam.project.json') });
+});
+
+test('runner próprio responde pela carga e carga lenta avisa sem recusar', async t => {
+  const { dir, put, cfg, env, latest } = await setup(t);
+  const run = extra => exec(process.execPath, ['bin/utam-kit.js', 'run'], { cwd: dir, env: { ...env, ...extra }, timeout: 20000 });
+  async function passes(extra = {}) {
+    try { const output = await run(extra); assert.equal(latest().status, 'passed'); return output; }
+    catch (error) { assert.fail(error.stdout + error.stderr); }
+  }
+  put('specs/localCheck.smoke.spec.js', "if (!process.env.UTAM_EXECUTION_ID) for (;;) {}\n" +
+    "it('[localCheck] lento', () => expect(true).toBe(true));");
+  const started = Date.now();
+  assert.match((await passes({ UTAM_LOAD_CHECK_TIMEOUT_MS: '500' })).stdout,
+    /conferência de carga excedeu o tempo, segue para o runner: specs\/localCheck\.smoke\.spec\.js/);
+  assert.ok(Date.now() - started < 10000);
+  // Alias registrado e arquivo gerado pelo runner do projeto.
+  const custom = setup => put('custom.conf.js', setup + "\nexports.config = require('./wdio.conf.js').config;");
+  put('utam.project.json', { ...cfg, runnerConfig: './custom.conf.js' });
+  put('alias.js', "module.exports = 'ok';");
+  custom("const Module = require('node:module'), path = require('node:path'), resolve = Module._resolveFilename;\n" +
+    "Module._resolveFilename = function (name, ...rest) {\n" +
+    "  return resolve.call(this, name === '@app/x' ? path.join(__dirname, 'alias.js') : name, ...rest); };");
+  put('specs/localCheck.smoke.spec.js', "const value = require('@app/x');\nit('[localCheck] alias', () => expect(value).toBe('ok'));");
+  await passes();
+  custom("require('node:fs').writeFileSync(require('node:path').join(__dirname, 'gerado.js'), \"module.exports = 'ok';\");");
+  put('specs/localCheck.smoke.spec.js', "const value = require('../gerado');\nit('[localCheck] gerado', () => expect(value).toBe('ok'));");
+  await passes();
+});
+

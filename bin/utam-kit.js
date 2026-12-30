@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+require('../lib/node-version').requireNode();
 const fs = require('node:fs');
 const path = require('node:path');
 const { clean } = require('../lib/sanitize');
@@ -10,6 +11,14 @@ function option(name, fallback) {
   if (i < 0) return fallback;
   if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error('Valor ausente para --' + name);
   return args[i + 1];
+}
+// Repeatable option.
+function options(name) {
+  return args.flatMap((arg, i) => {
+    if (arg !== '--' + name) return [];
+    if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error('Valor ausente para --' + name);
+    return [args[i + 1]];
+  });
 }
 function writeNew(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -59,7 +68,7 @@ function showLive() {
 }
 function generate() {
   if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
-    throw new Error('Para gerar no projeto, copie o kit para ele e execute generate na cópia. Configuração externa é usada para execução e descoberta.');
+    throw new Error('Para gerar no projeto, copie o kit para ele e execute generate na cópia. Configuração externa atende somente descoberta e impacto.');
   const id = option('name');
   const file = option('plan'), pattern = option('pattern'), bindings = option('bindings');
   if (file && pattern) throw new Error('Use plan ou pattern.');
@@ -97,7 +106,11 @@ async function main() {
   else if (command === 'init') {
     const example = JSON.parse(fs.readFileSync(path.join(root, 'utam.project.example.json'), 'utf8'));
     example.projectRoot = option('project-root', '.');
-    writeNew(path.join(root, 'utam.project.json'), json(example));
+    const file = path.resolve(process.env.UTAM_PROJECT_CONFIG || path.join(root, 'utam.project.json'));
+    try { writeNew(file, json(example)); } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      throw new Error('A configuração já existe e foi preservada: ' + file + '. Edite o arquivo ou remova-o antes de repetir init.');
+    }
   } else if (command === 'plan') {
     const inputFile = option('input');
     if (!inputFile) throw new Error('Informe --input com o contexto estruturado.');
@@ -121,17 +134,44 @@ async function main() {
   } else if (command === 'changed') {
     console.log(json(require('../lib/changed').changed(projectConfig(), option('base', 'HEAD'), otherBases())));
   } else if (command === 'selectors') {
-    const findings = require('../lib/selectors').inspectSelectors(path.resolve(option('dir', path.join(root, 'src'))));
-    console.log(json({ findings })); if (args.includes('--strict') && findings.length) process.exitCode = 1;
+    const { inspectSelectors } = require('../lib/selectors');
+    let directories = [option('dir')];
+    if (!directories[0]) {
+      // Page Objects live next to the configuration. The project may keep its own as well.
+      const cfg = projectConfig();
+      directories = [cfg.baseDir, cfg.projectRoot].map(dir => path.join(dir, 'src'));
+    }
+    directories = [...new Set(directories.map(dir => path.resolve(dir)))];
+    const findings = directories.flatMap(directory => inspectSelectors(directory).map(finding => ({ directory, ...finding })));
+    console.log(json({ directories, findings })); if (args.includes('--strict') && findings.length) process.exitCode = 1;
   } else if (command === 'metrics') {
     console.log(json(require('../lib/metrics').summary()));
   } else if (command === 'version') {
-    console.log(json({ version: require('../package.json').version }));
+    const result = require('../lib/identity').identity(root);
+    console.log(json(result)); if (result.files !== 'ok' || result.origin && (result.consumerFiles !== 'ok' || result.compiledPageObjects !== 'ok')) process.exitCode = 1;
+  } else if (command === 'check') {
+    const result = require('../lib/check').check(projectConfig());
+    console.log(json(result)); if (!result.valid) process.exitCode = 1;
+  } else if (command === 'assemble') {
+    const include = option('include');
+    const result = require('../lib/assemble').assemble({ consumer: option('consumer'), dest: option('dest'),
+      include: include?.split(',').map(name => name.trim()).filter(Boolean), configs: options('config'),
+      reuseDeps: args.includes('--reuse-deps') });
+    console.log(json(result)); if (!result.check.valid) process.exitCode = 1;
   } else if (command === 'upgrade') {
     const target = option('target');
     if (!target) throw new Error('Informe --target com outra cópia do kit.');
     const upgrade = require('../lib/upgrade'), rollback = option('rollback');
-    console.log(json(rollback ? upgrade.rollback(target, rollback) : upgrade.upgrade(root, target, args.includes('--apply'))));
+    if (rollback) { console.log(json(upgrade.rollback(target, rollback))); return; }
+    const apply = args.includes('--apply');
+    const result = upgrade.upgrade(root, target, apply, args.includes('--allow-downgrade'));
+    if (result.applied) {
+      result.check = require('../lib/check').checkCopy(path.resolve(target));
+      // Page Objects are compiled again after an upgrade, so their absence alone is not a failure.
+      if (result.check.error || result.check.scenarios.some(item => item.problems.some(problem => problem.type !== 'pageObject')))
+        process.exitCode = 1;
+    } else if (apply) process.exitCode = 1;
+    console.log(json(result));
   } else if (command === 'inspect') {
     const cfg = config(), limit = Number(option('limit', '20'));
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('Limite inválido.');
@@ -162,7 +202,7 @@ async function main() {
   }
 }
 function showHelp() {
-  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target caminho [--apply | --rollback id] | cleanup --run id');
+  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

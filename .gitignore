@@ -6,6 +6,8 @@ node_modules/
 pageObjects/
 utam-lint.sarif
 *.log
+# Alias, usuários e autorizações locais
+utam.project.json
 .DS_Store
 
 # Contexto local de trabalho
