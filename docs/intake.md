@@ -9,19 +9,47 @@ npm run utam -- plan --input examples/intake.json --answers examples/intake-answ
 
 ## Entrada
 
-Informe um JSON com:
+O contexto JSON aceita os seguintes campos.
 
 - `scope` e `mode` com `plan`, `generate` ou `execute`. O modo padrão é `plan`.
-- `orgAlias` e `allowDataWrites` quando conhecidos e explicitamente autorizados. A execução com registros exige autorização de massa.
+- `orgAlias` e `allowDataWrites` quando conhecidos e explicitamente autorizados. A execução com registros exige autorização de massa. Informe allowUiWrites separadamente para ações de interface com escrita.
 - `fixtureStrategy` com o caminho de uma fábrica existente. Sem fábrica, o agente recebe uma tarefa técnica.
+- `source` em cada regra com a referência do critério ou, para `authority: "user"`, a frase ou mensagem que a confirma. Uma regra do usuário sem fonte volta como pergunta e não fica pronta.
 - `rules` com ID único, tipo, ação, resultado esperado, prioridade, origem e autoridade da regra.
-- Para geração ou execução, inclua `route` e `pageObject` ou `selectors` com `root` e `content`. Use informações descobertas no projeto.
+- `appContexts` no nível de entrada ou da regra para registrar os apps cobertos. Uma regra pode sobrescrever a lista global.
+- Para geração ou execução, inclua `route` e `pageObject` ou `selectors` com `root` e `content`. Se cada app tiver uma rota diferente, use `routes` mapeada pela chave de `appContexts`.
 
 Tipos disponíveis são `text`, `visibility`, `required`, `invalid`, `persistence`, `transition` e `permission`. Uma regra pode informar `condition`, `input`, `from`, `to` ou `persona` conforme o tipo. Use `recordRequired` quando o cenário exigir um registro.
 
 A autoridade pode ser `user`, `acceptance` ou `code`. Um resultado encontrado apenas no código precisa de confirmação de negócio. Use `conflict: true` quando houver fontes conflitantes. `observed` pode resumir o comportamento atual em linguagem de negócio.
 
 Use `decisionKey` e `decisionLabel` para regras que dependem da mesma decisão. Compartilhe a chave apenas quando uma única resposta resolver todas elas.
+
+O exemplo abaixo depende do Page Object compilado e de uma fábrica do consumidor.
+
+~~~json
+{
+  "scope": "Consulta de oportunidade",
+  "mode": "generate",
+  "fixtureStrategy": "./fixtures/opportunity.js",
+  "appContexts": ["SalesApp", "OpsApp"],
+  "rules": [{
+    "id": "opportunityStatus",
+    "kind": "text",
+    "action": "abrir a oportunidade",
+    "expected": "Em andamento",
+    "authority": "acceptance",
+    "source": "AC-12",
+    "routes": {
+      "SalesApp": "/lightning/app/SalesAppId/r/Opportunity/{{recordId}}/view",
+      "OpsApp": "/lightning/app/OpsAppId/r/Opportunity/{{recordId}}/view"
+    },
+    "pageObject": "pageObjects/opportunity"
+  }]
+}
+~~~
+
+Rotas e Page Objects precisam ser confirmados por app. Uma rota global pode ser usada quando o projeto confirmar que é a mesma nos contextos listados.
 
 ## Rodadas
 
@@ -33,6 +61,7 @@ O agente apresenta as perguntas em linguagem natural. Registre respostas explíc
 {
   "orgAlias": "minha-sandbox",
   "allowDataWrites": true,
+  "allowUiWrites": true,
   "rules.fieldVisibility.expected": "visible",
   "fixtureStrategy": "./fixtures/example.js"
 }
@@ -51,3 +80,6 @@ O resultado `ready` indica contexto suficiente para o plano informado. Não comp
 Depois de resolver as perguntas, execute sem `--questions-only`. Cada cenário retorna `effective` com ação, resultado, condições, rota e outros dados resolvidos. Use esse contrato para gerar os specs. `expectedSource` e `expectedReference` registram a origem da confirmação.
 
 Para visibilidade, use `visible`, `hidden` ou `conditional`. O agente também aceita os rótulos em português. Uma resposta condicional exige `visibilityCondition`. Valores desconhecidos permanecem pendentes.
+
+
+Para geração, use um caminho de Page Object a partir da raiz do kit, ou seletores. Para visibilidade inicial explícita, use `initialState` com valor verdadeiro. Em verificações condicionais declare passos e `resultStep`. O dry-run aplica o [contrato executável](scenarios.md). Um placeholder em qualquer rota requer estratégia de massa, inclusive quando está apenas na rota do último app. As respostas ilustrativas não concedem autorização de execução nem alteram a configuração do runner.

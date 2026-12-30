@@ -1,0 +1,9 @@
+[
+  {
+    "id": "exampleHeader",
+    "source": "Exemplo ilustrativo",
+    "expected": "Accounts",
+    "writes": false,
+    "spec": "examples/exampleHeader.spec.js"
+  }
+]

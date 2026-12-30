@@ -10,12 +10,51 @@
       "source": "Critério de aceite 1",
       "authority": "acceptance",
       "action": "confirmar avanço",
-      "expected": "Estado concluído",
+      "expected": "Concluído",
       "from": "Em andamento",
       "to": "Concluído",
       "recordRequired": true,
-      "route": "/lightning/r/Example__c/{{recordId}}/view",
-      "pageObject": "recordPage"
+      "route": "/lightning/r/Account/{{accountId}}/view",
+      "selectors": {
+        "root": "account-panel",
+        "content": "account-status"
+      },
+      "elements": [
+        {
+          "name": "advance",
+          "selector": {
+            "css": "[data-id='advance']"
+          },
+          "type": [
+            "clickable"
+          ],
+          "public": true
+        },
+        {
+          "name": "status",
+          "selector": {
+            "css": "[data-id='status']"
+          },
+          "nullable": true,
+          "public": true
+        }
+      ],
+      "steps": [
+        {
+          "action": "text",
+          "element": "getStatus",
+          "expected": "Em andamento"
+        },
+        {
+          "action": "click",
+          "element": "getAdvance"
+        },
+        {
+          "action": "text",
+          "element": "getStatus",
+          "expected": "Concluído"
+        }
+      ]
     },
     {
       "id": "fieldVisibility",
@@ -25,12 +64,16 @@
       "priority": "P1",
       "source": "Comportamento atual no código",
       "authority": "code",
-      "action": "selecionar a opção especial",
+      "action": "abrir a conta com a opção ativa",
       "condition": "Opção especial selecionada",
       "expected": "Campo adicional visível",
       "recordRequired": true,
-      "route": "/lightning/r/Example__c/{{recordId}}/view",
-      "pageObject": "recordPage"
+      "route": "/lightning/r/Account/{{accountId}}/view",
+      "selectors": {
+        "root": "account-panel",
+        "content": "account-extra-field"
+      },
+      "initialState": true
     }
   ]
 }

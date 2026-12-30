@@ -2,11 +2,13 @@
   "elements": [
     { "name": "input", "selector": { "css": "[data-id='input']" }, "type": ["editable"], "public": true },
     { "name": "save", "selector": { "css": "[data-id='save']" }, "type": ["clickable"], "public": true },
+    { "name": "success", "selector": { "css": "[data-id='success']" }, "nullable": true, "public": true },
     { "name": "value", "selector": { "css": "[data-id='value']" }, "public": true }
   ],
   "steps": [
     { "action": "set", "element": "getInput", "value": "UTAM sintético" },
     { "action": "click", "element": "getSave" },
+    { "action": "visible", "element": "getSuccess" },
     { "action": "reload" },
     { "action": "text", "element": "getValue", "expected": "UTAM sintético" }
   ]

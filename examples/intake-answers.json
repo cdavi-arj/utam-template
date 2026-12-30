@@ -1,6 +1,7 @@
 {
   "orgAlias": "minha-sandbox",
   "allowDataWrites": true,
+  "allowUiWrites": true,
   "rules.fieldVisibility.expected": "visible",
   "fixtureStrategy": "./fixtures/example.js"
 }

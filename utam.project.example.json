@@ -2,6 +2,8 @@
   "projectRoot": ".",
   "orgAlias": "",
   "allowDataWrites": false,
+  "allowUiWrites": false,
+  "appObserver": null,
   "fixtureFactory": null,
   "runnerConfig": "./wdio.conf.js",
   "scenarioCatalog": "scenarios.json",

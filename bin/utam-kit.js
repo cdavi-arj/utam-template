@@ -1,11 +1,9 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { clean } = require('../lib/sanitize');
 const { root, config } = require('../lib/config');
 const { cleanup } = require('../lib/fixtures');
-const { inspect } = require('../lib/inspect');
-const { select } = require('../lib/selection');
 const [command, ...args] = process.argv.slice(2);
 function option(name, fallback) {
   const i = args.indexOf('--' + name);
@@ -18,54 +16,68 @@ function writeNew(file, value) {
   fs.writeFileSync(file, value, { flag: 'wx' });
 }
 function json(value) { return JSON.stringify(value, null, 2) + '\n'; }
+function showLive() {
+  const liveDir = path.join(root, '.utam-state', 'live');
+  const requestedRun = option('run');
+  const pointerFile = path.join(liveDir, 'latest.json');
+  if (!requestedRun && !fs.existsSync(pointerFile)) throw new Error('Nenhum log UTAM disponível.');
+  const pointer = requestedRun ? { run: requestedRun, status: 'running' } : JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
+  if (!/^[a-f0-9]{24}$/.test(pointer.run || '')) throw new Error('Identificador de log inválido.');
+  const file = path.join(liveDir, pointer.run + '.jsonl');
+  const { formatEvent } = require('../lib/live-log');
+  if (!fs.existsSync(file)) throw new Error('Log UTAM não encontrado para a execução solicitada.');
+  let offset = 0;
+  let lastProgress = Date.now();
+  let finished = false;
+  function poll() {
+    if (fs.existsSync(file)) {
+      const content = fs.readFileSync(file, 'utf8');
+      const end = content.lastIndexOf('\n') + 1;
+      const lines = content.slice(offset, end).split('\n');
+      if (end > offset) lastProgress = Date.now();
+      offset = end;
+      for (const line of lines.filter(Boolean)) {
+        try {
+          const event = JSON.parse(line);
+          console.log(formatEvent(event));
+          if (event.type === 'run-finish') finished = true;
+        } catch { console.error('Evento inválido no log UTAM.'); }
+      }
+    }
+    if (!finished && Date.now() - lastProgress > 300000) {
+      console.error('Acompanhamento encerrado após 5 minutos sem novos eventos. Consulte report.');
+      process.exitCode = 1;
+      finished = true;
+    }
+    if (finished && timer) clearInterval(timer);
+    if (!args.includes('--follow') && timer) clearInterval(timer);
+    return finished;
+  }
+  let timer;
+  if (poll()) return;
+  if (args.includes('--follow')) timer = setInterval(poll, 500);
+}
 function generate() {
   if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
     throw new Error('Para gerar no projeto, copie o kit para ele e execute generate na cópia. Configuração externa é usada para execução e descoberta.');
-  const name = option('name'), route = option('route'), rootSelector = option('root-selector');
-  const contentSelector = option('content-selector'), expected = option('expected');
-  const kind = option('kind', 'text'), suite = option('suite', 'regression');
-  if (!/^[a-z][a-zA-Z0-9]*$/.test(name || '') || !route || !rootSelector || !contentSelector)
-    throw new Error('Informe name, route, root-selector e content-selector.');
-  if (!/^\/lightning\/[a-zA-Z0-9/_?=&.{}-]+$/.test(route)) throw new Error('Rota inválida.');
-  if (!['text', 'visible', 'hidden', 'required', 'invalid', 'persistence', 'transition', 'permission'].includes(kind))
-    throw new Error('Tipo de cenário desconhecido.');
-  if (kind === 'text' && !expected) throw new Error('Informe --expected para texto.');
-  if (!['smoke', 'regression'].includes(suite)) throw new Error('Suíte de geração inválida.');
-  const page = path.join(root, 'src', name + '.utam.json');
-  const specRel = 'specs/' + name + (suite === 'smoke' ? '.smoke' : '') + '.spec.js';
-  const caseRel = 'cases/' + name + '.json';
-  const spec = path.join(root, specRel), caseFile = path.join(root, caseRel);
-  const catalogFile = path.join(root, 'scenarios.json');
-  const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'));
-  if ([page, spec, caseFile].some(file => fs.existsSync(file)) || catalog.some(item => item.id === name))
-    throw new Error('Cenário ou arquivo já existe.');
-  const planFile = option('plan');
-  const pattern = option('pattern');
-  if (planFile && pattern) throw new Error('Use plan ou pattern.');
-  const bindingsFile = option('bindings');
-  const bindings = bindingsFile ? JSON.parse(fs.readFileSync(path.resolve(bindingsFile), 'utf8')) : {};
-  const plan = pattern ? require('../lib/patterns').expand(pattern, bindings)
-    : planFile ? JSON.parse(fs.readFileSync(path.resolve(planFile), 'utf8')) : {};
-  if (pattern && plan.kind !== kind) throw new Error('Tipo do modelo diverge de kind.');
-  if (plan.steps && (!Array.isArray(plan.steps) || plan.steps.some(step =>
-    !['visible','hidden','text','value','attribute','click','set','reload'].includes(step.action))))
-    throw new Error('Passos inválidos no plano.');
-  if (kind === 'permission' && plan.steps?.length && !plan.persona) throw new Error('Informe persona no plano.');
-  const steps = plan.steps || (kind === 'text' ? [{ action: 'text', element: 'getContent', expected }]
-    : kind === 'visible' || kind === 'hidden' ? [{ action: kind, element: 'getContent' }]
-    : kind === 'required' ? [{ action: 'attribute', element: 'getContent', attribute: 'aria-required', expected: 'true' }] : []);
-  const scenario = { route, kind, ...(plan.persona ? { persona: plan.persona } : {}), steps };
-  const pageObject = { description: { text: [name] }, root: true, selector: { css: rootSelector },
-    elements: [{ name: 'content', selector: { css: contentSelector }, nullable: true,
-      type: ['actionable', 'clickable', 'editable'], public: true }, ...(plan.elements || [])] };
-  let template = fs.readFileSync(path.join(root, 'templates/scenario.spec.js'), 'utf8');
-  const values = { __NAME__: name, __PAGE__: '../pageObjects/' + name, __CASE__: '../' + caseRel, __TITLE__: '[' + name + '] ' + kind };
-  template = template.replace(/__NAME__|__PAGE__|__CASE__|__TITLE__/g, key => JSON.stringify(values[key]));
-  writeNew(page, json(pageObject)); writeNew(caseFile, json(scenario)); writeNew(spec, template);
-  catalog.push({ id: name, component: option('component', name), kind, source: option('source', 'Definição do cenário'),
-    expected: expected || null, spec: specRel, suite });
-  fs.writeFileSync(catalogFile, json(catalog));
-  console.log('Cenário criado. Compile e revise cases/' + name + '.json.');
+  const id = option('name');
+  const file = option('plan'), pattern = option('pattern'), bindings = option('bindings');
+  if (file && pattern) throw new Error('Use plan ou pattern.');
+  const data = file ? JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')) : {};
+  const kind = option('kind', pattern || data.kind || 'text');
+  const expected = option('expected', data.expected ?? (['visible', 'hidden'].includes(kind) ? kind : undefined));
+  if (kind === 'text' && !expected && !pattern && !data.steps?.length) throw new Error('Informe --expected para texto.');
+  if (kind === 'visibility' && !pattern && !data.steps?.length && !['visible', 'hidden'].includes(expected))
+    throw new Error('Informe --expected visible ou hidden.');
+  const effective = { ...data, expected, initialState: true, route: option('route', data.route),
+    suite: option('suite', 'regression'), component: option('component', id),
+    selectors: { root: option('root-selector'), content: option('content-selector') },
+    pattern: pattern || data.pattern, bindings: bindings ? JSON.parse(fs.readFileSync(path.resolve(bindings), 'utf8')) : data.bindings };
+  const scenario = { id, kind, source: option('source', 'Definição do cenário'), effective };
+  const result = require('../lib/build').writeScenarios([scenario], {
+    cfg: projectConfig(), direct: true, dryRun: args.includes('--dry-run')
+  });
+  console.log(json(result));
 }
 function readPlan() {
   const file = option('input'), answers = option('answers');
@@ -79,8 +91,9 @@ function projectConfig() {
     return { root, baseDir: root, projectRoot: root, scenarioCatalog: 'scenarios.json' };
   }
 }
-function main() {
-  if (command === 'init') {
+async function main() {
+  if (args.some(arg => ['--help', '-h'].includes(arg))) showHelp();
+  else if (command === 'init') {
     const example = JSON.parse(fs.readFileSync(path.join(root, 'utam.project.example.json'), 'utf8'));
     example.projectRoot = option('project-root', '.');
     writeNew(path.join(root, 'utam.project.json'), json(example));
@@ -98,7 +111,7 @@ function main() {
   } else if (command === 'generate-plan') {
     if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
       throw new Error('Copie o kit para o projeto antes de gerar.');
-    console.log(json(require('../lib/build').build(...readPlan(), { dryRun: args.includes('--dry-run') })));
+    console.log(json(require('../lib/build').build(...readPlan(), { cfg: projectConfig(), dryRun: args.includes('--dry-run') })));
   } else if (command === 'catalog') {
     console.log(json(require('../lib/patterns').catalog()));
   } else if (command === 'evaluate') {
@@ -124,50 +137,36 @@ function main() {
     console.log(json(require('../lib/cache').cachedInspect(cfg.projectRoot, option('component'), limit, args.includes('--no-cache'))));
   } else if (command === 'generate') generate();
   else if (command === 'run') {
-    const cfg = config(), suite = option('suite', 'smoke');
-    if (!cfg.orgAlias) throw new Error('Configure SF_ORG_ALIAS.');
-    const selection = { suite, spec: option('spec'), component: option('component'), scenario: option('scenario') };
-    if (args.includes('--changed')) {
-      const impact = require('../lib/changed').changed(cfg, option('base', 'HEAD'));
-      if (!impact.complete && !args.includes('--allow-unmapped'))
-        throw new Error('Há alterações sem mapeamento. Consulte changed ou use --allow-unmapped.');
-      if (!impact.scenarios.length) throw new Error('Nenhum cenário impactado mapeado.');
-      selection.ids = impact.scenarios;
-    }
-    select(cfg, selection);
-    const cli = path.join(root, 'node_modules/@wdio/cli/bin/wdio.js');
-    if (!fs.existsSync(cli)) throw new Error('Execute npm ci.');
-    const dir = path.join(root, '.utam-state/reports');
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(path.join(dir, 'latest.json'), json({ status: 'incomplete', selection }), { mode: 0o600 });
-    const result = spawnSync(process.execPath, [cli, 'run', path.resolve(root, cfg.runnerConfig || 'wdio.conf.js')], {
-      cwd: root, stdio: 'inherit', env: { ...process.env, UTAM_SELECTION: JSON.stringify(selection), UTAM_SUITE: suite, UTAM_KIT_ROOT: root }
-    });
-    if (result.error) throw result.error;
-    process.exitCode = result.status ?? 1;
+    const incremental = args.includes('--changed');
+    const selection = { suite: option('suite', incremental ? undefined : 'smoke'),
+      spec: option('spec'), component: option('component'), scenario: option('scenario') };
+    process.exitCode = await require('../lib/launch').launch(selection,
+      incremental ? option('base', 'HEAD') : undefined, args.includes('--allow-unmapped'));
   } else if (command === 'cleanup') {
     cleanup(config(), option('run')); console.log('Limpeza concluída.');
   } else if (command === 'report') {
-    const file = path.join(root, '.utam-state/reports/latest.json');
-    if (!fs.existsSync(file)) throw new Error('Nenhum relatório disponível.');
-    const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const reports = require('../lib/report');
+    const report = reports.read(option('run'));
     if (args.includes('--html')) {
       const output = option('output', path.join(root, '.utam-state/reports/latest.html'));
       fs.writeFileSync(output, require('../lib/html').render(report), { mode: 0o600 });
       console.log(path.resolve(output));
-    } else if (args.includes('--failures')) console.log(json({ status: report.status, exitCode: report.exitCode,
-      failures: (report.scenarios || []).filter(row => row.outcome === 'failed') }));
+    } else if (args.includes('--failures')) console.log(json(reports.failures(report)));
     else console.log(json(report));
+  } else if (command === 'live') {
+    showLive();
   } else {
-    console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--no-cache] | changed [--base ref] | selectors [--dir pasta] [--strict] | generate --name nome --route rota --root-selector css --content-selector css [--pattern tipo --bindings arquivo] | run --suite smoke|regression [--component nome] [--scenario id] [--spec arquivo] [--changed --base ref --allow-unmapped] | report [--failures] [--html --output arquivo] | metrics | version | upgrade --target caminho [--apply | --rollback id] | cleanup --run id');
-    if (command && command !== 'help') process.exitCode = 1;
+    showHelp();
+    if (command && !['help','--help','-h'].includes(command)) process.exitCode = 1;
   }
 }
+function showHelp() {
+  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] | selectors [--dir pasta] [--strict] | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target caminho [--apply | --rollback id] | cleanup --run id');
+}
 const started = performance.now();
-try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
-finally {
+main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {
   if (command && command !== 'metrics' && process.env.UTAM_DISABLE_METRICS !== '1') {
     try { require('../lib/metrics').record(command, Math.round(performance.now() - started), process.exitCode || 0); }
     catch { /* Metrics must not change the command result. */ }
   }
-}
+});

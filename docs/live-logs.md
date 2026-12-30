@@ -1,0 +1,42 @@
+# Logs UTAM em tempo real
+
+`npm run utam -- run ...` mostra eventos conforme o WebdriverIO executa a suíte. Os mesmos eventos ficam em `.utam-state/live/<execução>.jsonl`; `latest.json` aponta para a execução ativa ou mais recente.
+
+Em outro terminal, acompanhe uma execução ativa:
+
+~~~bash
+npm run utam -- live --follow
+~~~
+
+Consulte os eventos da última execução concluída:
+
+~~~bash
+npm run utam -- live
+~~~
+
+O runner registra início e fim de cenário, setup e limpeza quando há fábrica configurada. Um cenário com `hidden` fica como aguardando controle e recebe o resultado final quando a execução termina. O executor genérico também registra navegação, tela e ações sem gravar valores dos campos. Specs personalizados podem emitir eventos por app/contexto com `require('../lib/live-log').create()`.
+
+O log evita valores pessoais, URLs, IDs de Salesforce e credenciais. Arquivos ficam sob `.utam-state`, são locais e devem permanecer ignorados pelo Git. Mantenha a saída curta, com uma linha por etapa significativa.
+
+## Investigar uma falha na CI
+
+Guarde o código de saída de `run`. Os comandos de consulta devolvem o resultado da leitura. Use o mesmo ID hexadecimal para evitar confusão entre execuções simultâneas. Os ponteiros `latest.json` são links simbólicos para a última execução iniciada. O ambiente deve permitir criar esses links.
+
+~~~bash
+npm run utam -- report --run "$ID" --failures
+npm run utam -- report --run "$ID" --html --output ".utam-state/reports/$ID.html"
+npm run utam -- live --run "$ID" --follow
+~~~
+
+O acompanhamento espera a linha completa, encerra no evento final e expira após cinco minutos sem progresso. Se o log não existir, a consulta falha. O relatório em `.utam-state/reports/` é a referência quando o log ao vivo falha.
+
+| Estado | Ação |
+|---|---|
+| passed | Confira se a seleção cobre o impacto solicitado. |
+| blocked | Confira a fase, o alvo, a persona, as autorizações e a preparação da massa. |
+| incomplete | Examine pendências e coverage.unobserved, inclusive o app que faltou. |
+| failed | Revise o passo, a categoria e a próxima ação em diagnostic. |
+| infrastructure-error | Confira a sessão, o driver, a rede e o processo do launcher. |
+| cleanup-failed | Preserve o manifesto e siga a [recuperação](fixtures.md). |
+
+A categoria `element-not-found` indica que um `visible` nunca encontrou o elemento. Pode ser seletor errado ou ausência real. Uma classificação de aplicação é uma hipótese. Confira primeiro o Page Object, os dados e o critério. Um processo morto antes da finalização pode deixar o relatório inicial incompleto. Verifique também os manifestos pendentes. Use títulos e mensagens técnicas sem conteúdo de campos. A filtragem de padrões conhecidos não protege texto arbitrário emitido por código personalizado. Não publique o diretório de estado bruto.

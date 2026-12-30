@@ -4,6 +4,7 @@
     { "name": "status", "selector": { "css": "[data-id='status']" }, "nullable": true, "public": true }
   ],
   "steps": [
+    { "action": "text", "element": "getStatus", "expected": "Em andamento" },
     { "action": "click", "element": "getAdvance" },
     { "action": "text", "element": "getStatus", "expected": "Concluído" }
   ]
