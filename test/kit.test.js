@@ -31,12 +31,14 @@ test('geração separa smoke e regression e preserva arquivos', t => {
 test('massa em lote, falha parcial, recuperação e bloqueio de org', t => {
   const dir = temp(t);
   fs.cpSync(path.join(root, 'lib'), path.join(dir, 'lib'), { recursive: true });
+  require('./posix')(t);
   fs.copyFileSync(path.join(root, 'test/fake-sf.js'), path.join(dir, 'sf'));
   fs.chmodSync(path.join(dir, 'sf'), 0o755);
   const stateFile = path.join(dir, 'state.json');
   const initial = { orgId: '00D000000000001AAA', sandbox: true, counter: 0, records: {} };
   fs.writeFileSync(stateFile, JSON.stringify(initial));
   const oldPath = process.env.PATH, oldState = process.env.FAKE_SF_STATE;
+  process.env.NODE_OPTIONS = require('./posix').restStub;
   process.env.PATH = dir + path.delimiter + oldPath; process.env.FAKE_SF_STATE = stateFile;
   t.after(() => { process.env.PATH = oldPath; if (oldState === undefined) delete process.env.FAKE_SF_STATE; else process.env.FAKE_SF_STATE = oldState; });
   fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create = c => ({ ids: c.createMany('Account', [{Name:'one'}, {Name:'FAIL'}]) });");
@@ -65,11 +67,13 @@ test('massa em lote, falha parcial, recuperação e bloqueio de org', t => {
 test('limpeza remove descendentes criados pela UI sob pais sintéticos próprios', t => {
   const dir = temp(t);
   fs.cpSync(path.join(root, 'lib'), path.join(dir, 'lib'), { recursive: true });
+  require('./posix')(t);
   fs.copyFileSync(path.join(root, 'test/fake-sf.js'), path.join(dir, 'sf'));
   fs.chmodSync(path.join(dir, 'sf'), 0o755);
   const stateFile = path.join(dir, 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify({ orgId: '00D000000000001AAA', sandbox: true, counter: 0, records: {} }));
   const oldPath = process.env.PATH, oldState = process.env.FAKE_SF_STATE;
+  process.env.NODE_OPTIONS = require('./posix').restStub;
   process.env.PATH = dir + path.delimiter + oldPath; process.env.FAKE_SF_STATE = stateFile;
   t.after(() => { process.env.PATH = oldPath; if (oldState === undefined) delete process.env.FAKE_SF_STATE; else process.env.FAKE_SF_STATE = oldState; });
   const factory = path.join(dir, 'factory.js');
@@ -178,7 +182,7 @@ test('Page Object gerado com plano compila no UTAM', t => {
     '--name', 'advance', '--route', '/lightning/o/Account/list', '--root-selector', 'main',
     '--content-selector', 'h1', '--kind', 'transition', '--plan', plan], { encoding: 'utf8' });
   assert.equal(generated.status, 0, generated.stderr);
-  const compiled = spawnSync(path.join(root, 'node_modules/.bin/utam'), ['-c', 'utam.config.js'], { cwd: dir, encoding: 'utf8' });
+  const compiled = spawnSync(process.execPath, [path.join(root, 'node_modules/utam/bin/utam.js'), '-c', 'utam.config.js'], { cwd: dir, encoding: 'utf8' });
   assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
   assert.ok(fs.existsSync(path.join(dir, 'pageObjects/advance.js')));
 });

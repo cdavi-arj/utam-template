@@ -143,9 +143,10 @@ function isolated(t) {
   const state = () => JSON.parse(fs.readFileSync(stateFile));
   const orgId = '00D000000000001AAA';
   save({ orgId, sandbox: true, counter: 0, records: {} });
+  require('./posix')(t);
   fs.copyFileSync(path.join(__dirname, 'fake-sf.js'), path.join(dir, 'sf'));
   fs.chmodSync(path.join(dir, 'sf'), 0o755);
-  environment(t, { PATH: dir + path.delimiter + path.dirname(process.execPath), FAKE_SF_STATE: stateFile,
+  environment(t, { NODE_OPTIONS: require('./posix').restStub, PATH: dir + path.delimiter + path.dirname(process.execPath), FAKE_SF_STATE: stateFile,
     UTAM_ORG_ID: orgId, UTAM_EXECUTION_ID: 'a'.repeat(24) });
   const load = name => require(path.join(dir, 'lib', name));
   const cfg = { baseDir: dir, orgAlias: 'simulated', fixtureFactory: 'factory.js', allowDataWrites: true };
@@ -186,7 +187,7 @@ test('retomada aceita pai já limpo após falha do lote seguinte', t => {
     "parentField:'AccountId',markerField:'Tag__c'}]}; };");
   const { run } = fixtures.start(cfg, {});
   save({ ...state(), failDelete: 'Contact' });
-  assert.throws(() => fixtures.cleanup(cfg, run), /CLI/);
+  assert.throws(() => fixtures.cleanup(cfg, run), /REST/);
   const partial = JSON.parse(fs.readFileSync(fixtures.fileFor(run)));
   assert.equal(partial.owned.length, 2);
   assert.equal(partial.records.length, 1);
@@ -210,11 +211,12 @@ test('retomada após resposta perdida na exclusão e manifesto antigo preserva t
   save({ ...state(), records });
   assert.throws(() => fixtures.cleanup(cfg, run), /propriedade/);
   records[outside].AccountId = '001000000009999AAA';
-  save({ ...state(), records, lostResponse: true });
-  assert.throws(() => fixtures.cleanup(cfg, run), /Resultado Apex/);
+  save({ ...state(), records, lostResponse: true, failQueryAll: true });
+  // A exclusão ocorreu, mas nem a resposta nem a conferência chegaram.
+  assert.throws(() => fixtures.cleanup(cfg, run), /REST/);
   assert.equal(JSON.parse(fs.readFileSync(file)).records.length, 1);
   assert.deepEqual(Object.keys(state().records), [outside]);
-  save({ ...state(), lostResponse: false });
+  save({ ...state(), lostResponse: false, failQueryAll: false });
   fixtures.cleanup(cfg, run);
   assert.deepEqual(Object.keys(state().records), [outside]);
   assert.equal(fs.existsSync(file), false);
@@ -532,7 +534,8 @@ test('oito modelos geram passos verificáveis e exigem bindings completos', () =
   const bindings = { element: 'getContent', expected: 'ok', visibility: 'visible', input: 'getInput',
     value: 'sintético', save: 'getSave', error: 'getError', output: 'getOutput', action: 'getAction',
     status: 'getStatus', from: 'novo', success: 'getSuccess', message: 'Salvo.', persona: 'reader',
-    object: 'Account', record: 'accountId', field: 'Name' };
+    object: 'Account', record: 'accountId', field: 'Name',
+    invalid: 'errado', saved: 'sintético', previous: 'antes', marker: 'getMarker', trigger: 'getTrigger' };
   for (const [name, { plan }] of Object.entries(require('../lib/patterns').catalog())) {
     const values = name === 'persistenceRecord' ? { ...bindings, value: bindings.expected } : bindings;
     const scenario = { id: 'model', kind: plan.kind || name, effective: { route: rule.route, pattern: name, bindings: values } };
@@ -649,10 +652,8 @@ test('relações ambíguas bloqueiam a limpeza sem nenhuma exclusão', t => {
   const { dir, save, state, load, cfg } = isolated(t);
   const fixtures = load('fixtures');
   const calls = path.join(dir, 'deletes');
-  const fake = fs.readFileSync(path.join(dir, 'sf'), 'utf8');
-  fs.writeFileSync(path.join(dir, 'sf'), fake.replace('if (body.object === state.failDelete)',
-    "fs.appendFileSync(" + JSON.stringify(calls) + ", body.object + '\\n');\n      if (body.object === state.failDelete)"));
-  const deletes = () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean) : [];
+  save({ ...state(), calls });
+  const deletes = () => fs.existsSync(calls) ? [...fs.readFileSync(calls, 'utf8').matchAll(/request DELETE (\w+)/g)].map(match => match[1]) : [];
   fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create=c=>{const id=c.create('Account',{Name:c.run});" +
     "return {cleanupRelations:[{object:'Opportunity',parentField:'AccountId',ownership:'parent',parentIds:[id]}]};};");
   const { run } = fixtures.start(cfg, {});
@@ -1088,7 +1089,7 @@ test('consulta ao registro usa só a massa da execução e falha sem prova', asy
   await fails({ onSave() {} }, /Registro sem o valor esperado/);
   await fails({ onSave: row => { row.Description = 'outro'; } }, /Registro sem o valor esperado/);
   await fails({ onSave: (row, current) => { current.records = {}; } }, /consulta/i);
-  await fails({ onSave: (row, current) => { current.failQuery = true; } }, /Salesforce CLI/);
+  await fails({ onSave: (row, current) => { current.failQuery = true; } }, /API REST/);
   // Uma gravação que demora é aceita dentro do prazo.
   let reads = 0;
   const slow = load('record');

@@ -6,8 +6,17 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
+      # The manifest hashes the files byte by byte, so the checkout keeps LF on every system.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -24,11 +33,14 @@ jobs:
       # Consumidor gerado dos exemplos, em pasta separada. Usa npm ci na cópia e não acessa a org.
       - name: Montar um consumidor separado
         run: |
-          consumer="$RUNNER_TEMP/consumer"
+          # tar reads "D:" as a remote host, so Windows paths are converted and tar runs inside the folder.
+          temp="$RUNNER_TEMP"
+          if command -v cygpath >/dev/null; then temp="$(cygpath -m "$RUNNER_TEMP")"; fi
+          consumer="$temp/consumer"
           mkdir "$consumer"
-          git archive HEAD | tar -x -C "$consumer"
+          git archive HEAD | (cd "$consumer" && tar -x)
           node "$consumer/bin/utam-kit.js" generate-plan --input examples/intake.json --answers examples/intake-answers.json
-          npm run utam -- assemble --consumer "$consumer" --include cases,specs,src,scenarios.json --dest "$RUNNER_TEMP/assembled"
-          cd "$RUNNER_TEMP/assembled"
+          npm run utam -- assemble --consumer "$consumer" --include cases,specs,src,scenarios.json --dest "$temp/assembled"
+          cd "$temp/assembled"
           npm run utam -- version
           npm run utam -- check

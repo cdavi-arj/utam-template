@@ -631,3 +631,58 @@ Base `b4d4507`. A versão candidata está na árvore de trabalho, ainda sem comm
 - Click e set de Page Object próprio mantêm o fallback JavaScript do UTAM.
 - Windows e CI remota não foram exercitados.
 - Restam 29 alertas do `npm audit` em dependências de desenvolvimento.
+
+## Estabilização para uso, versão 1.4.0
+
+Base `8ae3b26`. A versão candidata está na árvore de trabalho, ainda sem commit. Inclua no commit os arquivos novos: `lib/explore.js`, `lib/rest-request.js`, `test/dependencias.test.js`, `test/executor.test.js`, `test/fake-fetch.js`, `test/geracao.test.js`, `test/massa.test.js`, `test/operacao.test.js` e `test/posix.js`. A revisão foi feita pelo Codex (`gpt-6.2-sol`) em quatro rodadas. Não houve APPROVED formal, porque o limite do Codex se esgotou: a quarta rodada não apontou bloqueante em REST-02 e EXP-01, e os demais achados foram confirmados como resolvidos na terceira. O fingerprint da revisão final validada é `298e574d95a7233b`, pela mesma fórmula da 1.3.0, sem este arquivo.
+
+| ID | Problema | Correção |
+|---|---|---|
+| 1 | O relatório não dizia o que a limpeza apagou | `cleanupSummary` no relatório, HTML, log ao vivo e `cleanup` conta por objeto os registros encontrados, excluídos e preservados, sem IDs, inclusive filhos de `cleanupRelations` |
+| 2 | Interrupção com massa virava `cleanup-failed` sem causa, e `cleanup --run` exigia o prefixo | Estado `cleanup-pending`, com motivo e comando em `recovery`. `cleanup --run` aceita o ID com ou sem `utam-` e lista os manifestos pendentes |
+| 3 | Uma massa por execução deixava um cenário afetar os seguintes | `fixtureScope` (`run` ou `scenario`) e `fixtureGroup` separam a massa sob o mesmo manifesto. Há aviso quando transição ou persistência usa registro compartilhado |
+| 4 | `record` não provava ausência de gravação, não lia filhos e não interpolava | `expectUnchanged`, consulta a filhos por `parent` e `expectCount`, e `{{run}}` e `{{fixture.chave}}` nos valores esperados e no `set` |
+| 5 | A massa nascia com o usuário da persona e não havia aviso de bypass | `fixtureOrgAlias` e alias por persona em `personas`, na mesma sandbox. O preflight emite o aviso `privileged-user`, com os nomes de `validationBypass` |
+| 6 | Descobrir seletores custava várias execuções | Comando `explore --route`, com massa própria quando a rota pede e limpeza no fim |
+| 7 | Ações do executor não cobriam texto parcial, checkbox SLDS nem diálogo nativo | `contains`, `match`, `check`, `uncheck` e `dialog` com `accept` ou `dismiss`, além do diagnóstico "presente, mas invisível" |
+| 8 | Faltavam modelos e regeneração | Modelos `invalidRecovery` e `requiredOnSave`, `verifiedValue`, `component` na regra e `generate-plan --replace` |
+| 9 | `plan` não mostrava a proposta nem os elementos ausentes | A pergunta mostra a proposta com fonte e authority, e `tasks` lista métodos e bindings ausentes |
+| 10 | `run --scenario` sem `--suite` caía em smoke e falhava sem explicar | A suíte é inferida pelo catálogo, e o erro cita a usada e as disponíveis |
+| 11 | `changed` no layout 2 exigia Git na cópia | Compara no repositório do consumidor desde o commit da montagem. Divergência entre consumidor e cópia aparece em `gaps` |
+| 12 | Não havia variantes de massa por cenário | `fixtureParams` chega à fábrica em `ctx.params` e separa a massa |
+| 13 | Specs próprios não atravessavam o shadow sintético | `lib/utam-component` exporta `loadComponent`, `alignShadowRoot`, `queryShadow` e `nativeClick` |
+| 14 | Ensaiar a recuperação dependia de matar o processo na hora certa | `run --stop-after-fixtures`, seguido de `cleanup --run`. Os roteiros estão em `docs/fixtures.md` e `docs/intake.md` |
+| 15 | O DML por Apex anônimo ficava cego quando a org atingia o limite diário de logs | A massa usa REST composite e consultas na mesma sessão autenticada |
+| 16 | Riscos deixados pela 1.3.0 e dependências | A conferência de carga encerra a árvore de processos e entra em `describe`. A CI ganhou matriz com Windows. Overrides do npm reduzem o `npm audit` de 29 para 12 alertas |
+
+**Achados da revisão Codex, corrigidos.**
+
+| ID | Problema | Correção |
+|---|---|---|
+| A1-01 | A conferência de carga deixava um processo neto vivo após o sinal | O grupo de processos inteiro é encerrado no sinal e no timeout |
+| A1-02 | Arquivo que existia só na cópia montada resultava em `complete: true` | `changed` compara a união dos arquivos do consumidor e da cópia, com as exclusões do `assemble` |
+| A1-03 | Criação sem confirmação e compensação falha tinham a mesma marca | Criação incerta vira `cleanup-pending`. Compensação que falhou vira `cleanup-failed`, no launcher e no WDIO |
+| A2-01 | A recuperação conferia só `fixtureOrgAlias` e podia chegar ao delete com `orgAlias` em outra sandbox | Os dois aliases são conferidos contra o `orgId` do manifesto antes de qualquer DML |
+| A2-02 | O resumo contava um só de dois filhos quando um era alheio | Conta todos os filhos observados, sem promovê-los a propriedade do manifesto |
+| B1-01 | `match` aceitava valor errado para o aceite | A regex é lida token a token, o aceite precisa ser uma sequência de literais obrigatórios e padrão que aceita vazio é recusado |
+| B2-01 | Os modelos novos aceitavam reler outro campo, direção invertida de `aria-required` e releitura do valor antigo | Edição, releitura e consulta ficam presas ao mesmo campo, só de não obrigatório para obrigatório. O `saved` aprovado fica no catálogo e é revalidado |
+| B2-02 | `verifiedValue` se perdia na geração e o case adulterado passava | Persiste no catálogo. Sem ele, o aceite exige `true` |
+| B2-03 | `generate-plan --replace` de outro plano tomava um ID registrado | Outro plano não escreve em ID alheio, e entrada sem registro não ganha dono |
+| REST-01 | A guarda de org e o DML resolviam o alias em subprocessos distintos | Uma sessão única para guarda, consultas de propriedade, `queryAll` e DML, com o token só em memória e passado por stdin |
+| REST-02 | O CLI 2.136.8 ou posterior oculta o token em `sf org display` | Token por `sf org auth show-access-token`, com fallback ao visível. A org do token precisa ser a mesma do display |
+| EXP-01 | `explore` gravava nomes e valores da tela | Por padrão grava só o nome do atributo. Valor só para API name do describe da rota ou componente `lightning-`, `c-`, `force-` ou `records-`. `--match` grava só o caminho. `--object` soma objetos ao describe, e a saída avisa quando um valor foi omitido |
+
+**Local.** 197/197 testes. A instalação limpa pelos 12 passos do README terminou sem erro. Manifesto `bbe690ef67b241f342439877bed04054400a5d706d17e095ceeb5e0b37a78b53`, fingerprint da árvore `4f0cbaa7f7b5b2ba` (mesma fórmula da 1.3.0, sem este arquivo).
+
+**Piloto em `pocseguros`.** Regressão 9/9 com `fixtureScope` `run` e `scenario`, `explore`, recuperação com `run --stop-after-fixtures` e `cleanup --run`, e smoke em sessão independente. `explore --object OpportunityLineItem` entregou `lightning-output-field[data-id="Quantidade_de_Vidas__c"]` sem dados de registro. Não ficaram resíduos e nenhum log trouxe token.
+
+**Riscos e pendências não bloqueantes.**
+- Windows depende da CI, e a CI remota ainda não foi executada. Os testes com o `sf` simulado são ignorados no Windows.
+- `org auth show-access-token` só foi exercitado com CLI simulado. O CLI local é o 2.111.7.
+- Proxy corporativo não foi testado.
+- Não havia persona restrita disponível para o piloto.
+- Restam 12 alertas `high` do `npm audit`, todos de `domutils`. A migração para o WDIO 10 foi avaliada e adiada.
+- `explore` grava rótulos de campos.
+- `ctx.run` é igual em todos os grupos de massa.
+- Um smoke perdeu a sessão do Chrome (`invalid session id`) enquanto outro Chrome local rodava testes, e o WebdriverIO ficou parado até a interrupção manual. A execução terminou em `cleanup-pending` e `cleanup --run` removeu a massa. Repetido sozinho, passou.
+- A revisão Codex (gpt-6.2-sol, 4 rodadas) confirmou todos os achados resolvidos, mas não emitiu APPROVED formal porque o limite de uso acabou.

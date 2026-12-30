@@ -31,7 +31,11 @@ A base precisa existir no Git local. Em CI com histórico raso, faça checkout d
 
 A análise cobre projectRoot, a pasta da configuração, o kit e as entradas do catálogo, mesmo fora do projeto. `roots` mostra cada pasta e a revisão usada. Pastas de outro repositório são comparadas com o HEAD dele quando a base é HEAD. Para outra base, informe `--consumer-base` para a pasta da configuração e `--kit-base` para o kit. Também conferem como entrada os arquivos de `dependencies`, que aceita arquivo, pasta ou glob, o `runnerConfig` e o núcleo do kit. Um Page Object compilado é representado pelo fonte em `src/`. Entradas sem Git, sem commit, sem revisão informada ou ignoradas pelo Git, e caminhos de dependência que não existem, aparecem em `gaps`, com o motivo, e deixam `complete` como `false`. Nesse caso `run --changed` é bloqueado, e `--allow-unmapped` aceita a lacuna. A configuração privada ignorada pelo Git aparece só em `ignored`.
 
+Numa cópia montada por `assemble`, sem Git próprio, `.utam-kit-origin.json` diz onde comparar: o repositório do consumidor, desde o commit da montagem. `--consumer-base` troca a revisão, e `--base` também vale quando o projeto está no mesmo repositório. Arquivo que difere entre o consumidor e a cópia aparece em `gaps` como cópia desatualizada: monte novamente antes de `run --changed`. Consumidor ausente, sem Git ou sem o commit da montagem também aparece em `gaps`.
+
 O catálogo associa spec, case, fonte UTAM, componente e padrões de dependencies relativos a projectRoot. Declare explicitamente helpers, POs compartilhados, classes e metadados usados pelo cenário. Código comum do kit, configuração, fábrica e catálogo atingem toda a seleção. Confira reasons, unmapped e ignored. complete indica ausência de pendências reconhecidas pelo detector. Revise também arquivos ignorados e efeitos indiretos.
+
+`run --scenario` ou `run --spec` sem `--suite` usa a suíte que contém o spec, com preferência por smoke e depois regression.
 
 Sem suíte explícita, run --changed combina as suítes sem duplicar arquivos. Filtros explícitos restringem o escopo e registram excluded. Seleção vazia falha. Por padrão há bloqueio para impacto sem vínculo. Use --allow-unmapped somente ao aceitar e registrar a lacuna. Esse parâmetro não transforma um arquivo sem vínculo em cobertura.
 

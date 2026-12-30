@@ -1,6 +1,12 @@
 # Massa gerenciada
 
-Configure o caminho de uma fábrica CommonJS em `fixtureFactory` e habilite `allowDataWrites` apenas na sandbox autorizada. A criação e a limpeza usam Apex anônimo com DML em modo de usuário. A conta precisa executar Apex, consultar os objetos e campos usados e criar e excluir os registros. O Apex confirma o ID e o indicador de sandbox na transação. Ações pela interface têm autorização separada em `allowUiWrites`.
+Configure o caminho de uma fábrica CommonJS em `fixtureFactory` e habilite `allowDataWrites` apenas na sandbox autorizada. A criação e a limpeza usam a API REST com a sessão que o Salesforce CLI já tem para o alias, com as permissões desse usuário. A conta precisa de acesso à API e de permissão para consultar, criar e excluir os registros. Regras de atribuição automática não são acionadas.
+
+Cada preparação ou limpeza obtém a sessão uma vez e a usa nas conferências da org, nas consultas de propriedade e nas gravações. Se o alias passar a apontar para outra org no meio da operação, o destino não muda. O token vem de `sf org auth show-access-token` ou, nas versões do CLI sem esse comando, de `sf org display`. Ele fica só em memória. O kit confirma o ID e o indicador de sandbox antes de cada lote e para se a sessão faltar ou expirar. O kit não usa Apex anônimo e não depende dos logs de depuração, que deixam de sair quando a org atinge o limite diário.
+
+A exclusão conta como feita quando a API confirma o item ou quando o registro aparece na lixeira. Um registro que não é encontrado nem na lixeira fica sem confirmação e mantém o manifesto.
+
+Ações pela interface têm autorização separada em `allowUiWrites`.
 
 ## Fábrica e propriedade
 
@@ -35,9 +41,49 @@ Se nenhum campo guarda o marcador e a exclusividade não tem evidência, declare
 
 Confira permissões de leitura, relacionamentos em cascata, automações assíncronas e vínculos que podem mudar entre a consulta e o DML. A proteção depende das relações declaradas e visíveis. Se a propriedade dos dados não puder ser comprovada, suspenda a limpeza automática e investigue com o responsável pelo projeto.
 
+## Massa por grupo e variantes
+
+Por padrão, todos os cenários da execução dividem a mesma massa. Quando um deles muda o estado de um registro, separe:
+
+- `"fixtureScope": "scenario"` em `utam.project.json` cria uma massa para cada cenário. O padrão é `"run"`.
+- `"fixtureGroup": "fechamento"` no catálogo ou no case cria uma massa para os cenários com o mesmo nome de grupo e vale mais que `fixtureScope`.
+- `"fixtureParams": { "industry": "Banking" }` no catálogo ou no case chega à fábrica em `ctx.params`. Cenários com parâmetros diferentes recebem massas diferentes, inclusive dentro do mesmo grupo.
+
+~~~json
+{ "id": "contaBanco", "spec": "specs/conta.spec.js", "fixtureParams": { "industry": "Banking" } }
+~~~
+
+A fábrica roda uma vez por massa. `ctx.group` traz o nome do grupo, o ID do cenário no escopo `scenario` ou `null`. Sem parâmetros, `ctx.params` é `{}`. `fixtures/example.js` mostra o uso. `ctx.run` é igual em todas as massas, porque um único manifesto cobre a execução. Se uma regra de duplicidade recusar nomes iguais, guarde o marcador em outro campo e diferencie o nome com `ctx.group`. Se catálogo e case informarem valores diferentes, a execução é recusada.
+
+Cada teste recebe a massa do cenário indicado no título. Em specs próprios, leia a massa dentro do `it`, não em `beforeAll` ou `beforeEach`. Um cenário com vários apps usa a mesma massa em todos eles.
+
+O log ao vivo e `warnings` no relatório avisam quando um cenário de transição ou persistência usa um registro que outro cenário da execução também usa. O aviso compara as chaves das rotas e dos passos `record`. Um spec sem case conta como uso possível.
+
+## Quem cria a massa
+
+`fixtureOrgAlias` define o login que cria, consulta e limpa a massa. Sem ele, vale `orgAlias`. Use-o quando a sessão for de um usuário restrito, que não deve ser criador dos registros. Os aliases precisam apontar para a mesma sandbox. A limpeza confere os dois aliases contra a org do manifesto antes de excluir. O manifesto guarda o alias da criação e a limpeza recusa outro, então limpe as execuções pendentes antes de mudar essa configuração.
+
+## Resumo da limpeza
+
+`cleanupSummary` no relatório, o HTML, o log ao vivo e o comando `cleanup` mostram, por objeto, quantos registros foram encontrados, excluídos e preservados, sem IDs. A contagem inclui os filhos de `cleanupRelations`. Preservado é todo registro encontrado cuja exclusão não foi confirmada, inclusive os descendentes que bloquearam a limpeza por falta de prova de propriedade. Eles entram só na contagem e nunca no manifesto.
+
+Se a criação ficou sem confirmação, nenhuma limpeza foi tentada e o estado é `cleanup-pending`. Se a compensação foi tentada e falhou, é `cleanup-failed`.
+
 ## Retomar uma execução
 
-1. Consulte `npm run utam -- report --failures`. O ID do relatório tem 24 caracteres hexadecimais. O ID da massa aparece em `fixtureRun` e no início da preparação como `utam-` seguido desse ID. Em execuções antigas confira o ID real em `.utam-state/runs/`.
-2. Preserve o manifesto e o arquivo de dados. Confirme que a execução parou, que o alias e a org são os mesmos e que continua autorizada a escrita. Execute `npm run utam -- cleanup --run "$ID_DA_MASSA"` com o identificador completo. Esse comando faz DML.
+1. Consulte `npm run utam -- report --failures`. `cleanup-pending` indica que a execução parou antes da limpeza, e `recovery.command` traz o comando. `cleanup-failed` indica que a limpeza rodou e falhou. O ID do relatório tem 24 caracteres hexadecimais, e o da massa é o mesmo com `utam-` na frente.
+2. Preserve o manifesto e o arquivo de dados. Confirme que a execução parou, que o alias e a org são os mesmos e que continua autorizada a escrita. Execute `npm run utam -- cleanup --run "$ID"`, com ou sem o prefixo `utam-`. Um ID sem manifesto é recusado e a mensagem lista os pendentes. Esse comando faz DML.
 3. A retomada mantém o histórico de propriedade separado dos lotes pendentes. Se houve perda da resposta de criação, a consulta pelo marcador precisa retornar exatamente a quantidade de novos IDs prevista. Ausência de marcador, contagem ambígua ou exclusão sem confirmação deixam o manifesto disponível para reconciliação manual. Não apague os arquivos locais nem refaça a carga para contornar o bloqueio.
 4. Após a limpeza, confirme a ausência de resíduos na sandbox. O relatório original registra o desfecho daquela tentativa. Uma recuperação posterior deve ter evidência própria.
+
+### Ensaiar a recuperação
+
+Na sandbox autorizada, o roteiro abaixo cria a massa, grava o manifesto e para sem abrir o navegador, no mesmo estado de uma interrupção. O primeiro comando termina com código 1.
+
+~~~bash
+npm run utam -- run --scenario meuCenario --stop-after-fixtures
+npm run utam -- report
+npm run utam -- cleanup --run "$ID"
+~~~
+
+Exige `fixtureFactory` e `allowDataWrites`. O ensaio não cobre registros criados pela tela.

@@ -1,7 +1,7 @@
 const { UtamWdioService } = require('wdio-utam-service');
 const crypto = require('node:crypto');
 const { config } = require('./lib/config');
-const { preflight } = require('./lib/access');
+const { preflight, warnings } = require('./lib/access');
 const { clean } = require('./lib/sanitize');
 const { takeObservedApp } = require('./lib/scenario-runner');
 const fixtures = require('./lib/fixtures');
@@ -16,7 +16,13 @@ if (ids.some(id => !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id))) throw new Error('ID in
 const catalogIds = new Set(ids);
 const personas = new Map(selection.expected.map(item => [item.id, item.persona]));
 const standalone = !process.env.UTAM_EXECUTION_ID;
-let live, run, failure;
+// Each scenario reads the data of its own group. Without a factory there is nothing to choose.
+const groupOf = new Map(cfg.fixtureFactory ? fixtures.groups(cfg, selection.expected).flatMap(set => set.scenarios.map(id => [id, set.key])) : []);
+const sharedFixture = process.env.UTAM_FIXTURE_FILE;
+function useFixture(file) {
+  if (file) process.env.UTAM_FIXTURE_FILE = file; else delete process.env.UTAM_FIXTURE_FILE;
+}
+let live, run, failure, notes = [], cleanupSummary;
 function logger() {
   return live ||= create();
 }
@@ -34,16 +40,20 @@ class Preparation {
       }
       delete process.env.UTAM_FIXTURE_FILE;
       process.env.UTAM_ORG_ID = preflight(cfg, selection);
+      notes = warnings(cfg, selection);
+      for (const note of notes) logger().emit('warning', { title: note.message });
       phase = 'setup';
       if (cfg.fixtureFactory) logger().emit('fixture-setup-start');
-      run = fixtures.start(cfg, options);
-      if (run) process.env.UTAM_FIXTURE_FILE = run.dataFile;
+      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected));
+      if (run) useFixture(run.dataFile);
       if (run) logger().emit('fixtures-ready');
     } catch (error) {
       failure = { phase, category: phase === 'setup' ? 'data' : 'access', message: clean(error.message) };
       if (error.compensated) failure.compensated = true;
-      if (error.recoveryRequired) failure.cleanupFailure = failure.message;
-      try { report.preparationFailure(process.env.UTAM_EXECUTION_ID, failure); }
+      if (error.cleanupSummary) failure.cleanupSummary = error.cleanupSummary;
+      if (error.cleanupPending) failure.cleanupPending = true;
+      else if (error.recoveryRequired) failure.cleanupFailure = failure.message;
+      try { report.preparationFailure(process.env.UTAM_EXECUTION_ID, failure, notes); }
       catch { /* Keep the fatal preparation error even if the disk is unavailable. */ }
       throw Object.assign(new Error(failure.message), { name: 'SevereServiceError' });
     }
@@ -60,31 +70,36 @@ exports.config = {
     ...(ids.length ? { grep: '^[^\\[]*\\[(' + ids.join('|') + ')\\]' } : {}) },
   beforeTest(test) {
     takeObservedApp();
+    const id = String(test.fullName || test.title || '').match(/\[([A-Za-z][A-Za-z0-9_-]*)\]/)?.[1];
+    if (groupOf.get(id)) useFixture(fixtures.dataFileFor('utam-' + process.env.UTAM_EXECUTION_ID, groupOf.get(id)));
     logger().emit('scenario-start', { title: test.fullName || test.title });
   },
   afterTest(test, _context, result) {
+    useFixture(sharedFixture);
     const record = report.event({ ...test, catalogIds, personas, observedApp: takeObservedApp() }, result);
     logger().emit('scenario-finish', { title: record.title, outcome: record.outcome === 'passed' && record.hidden ? 'awaiting-control' : record.outcome });
   },
   onComplete(exitCode) {
-    let cleanupStatus = failure?.cleanupFailure ? 'failed' : failure?.compensated ? 'completed' : 'not-required';
+    let cleanupStatus = failure?.cleanupFailure ? 'failed' : failure?.cleanupPending ? 'pending' : failure?.compensated ? 'completed' : 'not-required';
     if (run) {
       logger().emit('cleanup-start');
       try {
-        fixtures.cleanup(cfg, run.run);
+        cleanupSummary = fixtures.cleanup(cfg, run.run);
         cleanupStatus = 'completed';
       } catch (error) {
         cleanupStatus = 'failed';
+        cleanupSummary = error.cleanupSummary;
         failure ||= { phase: 'cleanup', category: 'data', message: clean(error.message) };
         failure.cleanupFailure = clean(error.message);
       }
-      logger().emit('cleanup-finish', { cleanupStatus });
+      logger().emit('cleanup-finish', { cleanupStatus, title: fixtures.describeCleanup(cleanupSummary) });
     }
-    const result = report.finish(options, exitCode, selection.expected, cleanupStatus, failure);
+    const result = report.finish(options, exitCode, selection.expected, cleanupStatus, failure,
+      { cleanupSummary: cleanupSummary || failure?.cleanupSummary, warnings: notes });
     for (const row of result.scenarios.filter(item => item.hidden))
       logger().emit('scenario-result', { title: row.title, outcome: row.outcome });
     if (standalone) logger().finish(result);
-    if (cleanupStatus === 'failed' || (standalone && result.exitCode && !exitCode))
+    if (['failed', 'pending'].includes(cleanupStatus) || (standalone && result.exitCode && !exitCode))
       throw new Error('Execução UTAM encerrada com estado ' + result.status);
   }
 };

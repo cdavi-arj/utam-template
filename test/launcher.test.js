@@ -19,9 +19,10 @@ async function setup(t, target) {
   for (const item of ['package.json', 'kit-manifest.json', 'bin', 'lib', 'templates', 'wdio.conf.js', 'utam.config.js', 'utam.project.example.json', 'examples'])
     fs.cpSync(path.join(root, item), path.join(dir, item), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
+  require('./posix')(t);
   fs.copyFileSync(path.join(root, 'test/fake-sf.js'), path.join(dir, 'sf'));
   fs.chmodSync(path.join(dir, 'sf'), 0o755);
-  const env = { PATH: [dir, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
+  const env = { NODE_OPTIONS: require('./posix').restStub, PATH: [dir, path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
     HOME: dir, FAKE_SF_STATE: path.join(dir, 'state.json'), UTAM_DISABLE_METRICS: '1', SF_ORG_ALIAS: 'local-test' };
   const state = { sandbox: true, orgId: '00D000000000001AAA', records: {}, username: 'simulated' };
   put('state.json', state);
@@ -332,7 +333,7 @@ test('Ctrl+C no grupo do terminal entrega uma única interrupção ao WDIO', asy
 test('sinal direto encerra os filhos e mantém a massa pendente no relatório', async t => {
   const { latest, dir } = await interrupted(t, child => child.kill('SIGINT'), { fixture: true });
   const manifest = path.join(dir, '.utam-state/runs/utam-' + latest().run + '.json');
-  if (fs.existsSync(manifest)) assert.equal(latest().status, 'cleanup-failed');
+  if (fs.existsSync(manifest)) assert.equal(latest().status, 'cleanup-pending');
   else assert.equal(latest().cleanupStatus, 'completed');
   assert.notEqual(latest().status, 'passed');
 });

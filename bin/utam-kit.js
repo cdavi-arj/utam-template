@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { clean } = require('../lib/sanitize');
 const { root, config } = require('../lib/config');
-const { cleanup } = require('../lib/fixtures');
+const { cleanup, describeCleanup } = require('../lib/fixtures');
 const [command, ...args] = process.argv.slice(2);
 function option(name, fallback) {
   const i = args.indexOf('--' + name);
@@ -73,7 +73,8 @@ function generate() {
   const file = option('plan'), pattern = option('pattern'), bindings = option('bindings');
   if (file && pattern) throw new Error('Use plan ou pattern.');
   const data = file ? JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')) : {};
-  const kind = option('kind', pattern === 'persistenceRecord' ? 'persistence' : pattern || data.kind || 'text');
+  const modelKind = pattern && require('../lib/patterns').catalog()[pattern]?.plan.kind;
+  const kind = option('kind', modelKind || pattern || data.kind || 'text');
   const expected = option('expected', data.expected ?? (['visible', 'hidden'].includes(kind) ? kind : undefined));
   if (kind === 'text' && !expected && !pattern && !data.steps?.length) throw new Error('Informe --expected para texto.');
   if (kind === 'visibility' && !pattern && !data.steps?.length && !['visible', 'hidden'].includes(expected))
@@ -125,7 +126,8 @@ async function main() {
   } else if (command === 'generate-plan') {
     if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
       throw new Error('Copie o kit para o projeto antes de gerar.');
-    console.log(json(require('../lib/build').build(...readPlan(), { cfg: projectConfig(), dryRun: args.includes('--dry-run') })));
+    console.log(json(require('../lib/build').build(...readPlan(), { cfg: projectConfig(), dryRun: args.includes('--dry-run'),
+      replace: args.includes('--replace') })));
   } else if (command === 'catalog') {
     console.log(json(require('../lib/patterns').catalog()));
   } else if (command === 'evaluate') {
@@ -177,14 +179,31 @@ async function main() {
     if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('Limite inválido.');
     console.log(json(require('../lib/cache').cachedInspect(cfg.projectRoot, option('component'), limit, args.includes('--no-cache'))));
   } else if (command === 'generate') generate();
+  else if (command === 'explore') {
+    console.log(json(await require('../lib/explore').explore(config(), { route: option('route'), app: option('app'),
+      match: option('match'), objects: options('object'), depth: option('depth'), timeoutMs: option('timeout') })));
+  }
   else if (command === 'run') {
     const incremental = args.includes('--changed');
-    const selection = { suite: option('suite', incremental ? undefined : 'smoke'),
+    const selection = { suite: option('suite'),
       spec: option('spec'), component: option('component'), scenario: option('scenario') };
+    if (!selection.suite && !incremental) {
+      // An unreadable configuration is reported by the launcher itself.
+      try { selection.suite = require('../lib/selection').inferSuite(config(), selection); }
+      catch { selection.suite = 'smoke'; }
+    }
+    if (args.includes('--stop-after-fixtures')) selection.stopAfterFixtures = true;
     process.exitCode = await require('../lib/launch').launch(selection,
       incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined, args.includes('--allow-unmapped'));
   } else if (command === 'cleanup') {
-    cleanup(config(), option('run')); console.log('Limpeza concluída.');
+    const { pendingManifests } = require('../lib/report');
+    const id = String(option('run', '')).replace(/^utam-/, '');
+    if (!pendingManifests().includes(id)) {
+      const pending = pendingManifests();
+      throw new Error((id ? 'Manifesto não encontrado para essa execução.' : 'Informe --run id.') +
+        (pending.length ? ' Pendentes: ' + pending.join(', ') : ' Não há manifestos pendentes.'));
+    }
+    console.log(('Limpeza concluída. ' + describeCleanup(cleanup(config(), 'utam-' + id))).trim());
   } else if (command === 'report') {
     const reports = require('../lib/report');
     const report = reports.read(option('run'));
@@ -202,7 +221,7 @@ async function main() {
   }
 }
 function showHelp() {
-  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
+  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {
