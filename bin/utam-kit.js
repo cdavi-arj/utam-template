@@ -64,7 +64,7 @@ function generate() {
   const file = option('plan'), pattern = option('pattern'), bindings = option('bindings');
   if (file && pattern) throw new Error('Use plan ou pattern.');
   const data = file ? JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')) : {};
-  const kind = option('kind', pattern || data.kind || 'text');
+  const kind = option('kind', pattern === 'persistenceRecord' ? 'persistence' : pattern || data.kind || 'text');
   const expected = option('expected', data.expected ?? (['visible', 'hidden'].includes(kind) ? kind : undefined));
   if (kind === 'text' && !expected && !pattern && !data.steps?.length) throw new Error('Informe --expected para texto.');
   if (kind === 'visibility' && !pattern && !data.steps?.length && !['visible', 'hidden'].includes(expected))
@@ -85,6 +85,7 @@ function readPlan() {
   return [JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')),
     answers ? JSON.parse(fs.readFileSync(path.resolve(answers), 'utf8')) : {}];
 }
+function otherBases() { return { consumer: option('consumer-base'), kit: option('kit-base') }; }
 function projectConfig() {
   try { return config(); } catch (error) {
     if (process.env.UTAM_PROJECT_CONFIG || fs.existsSync(path.join(root, 'utam.project.json'))) throw error;
@@ -118,7 +119,7 @@ async function main() {
     const result = require('../lib/evaluate').evaluate(path.resolve(option('dir', path.join(root, 'examples/evaluations'))));
     console.log(json(result)); if (result.failed) process.exitCode = 1;
   } else if (command === 'changed') {
-    console.log(json(require('../lib/changed').changed(projectConfig(), option('base', 'HEAD'))));
+    console.log(json(require('../lib/changed').changed(projectConfig(), option('base', 'HEAD'), otherBases())));
   } else if (command === 'selectors') {
     const findings = require('../lib/selectors').inspectSelectors(path.resolve(option('dir', path.join(root, 'src'))));
     console.log(json({ findings })); if (args.includes('--strict') && findings.length) process.exitCode = 1;
@@ -141,7 +142,7 @@ async function main() {
     const selection = { suite: option('suite', incremental ? undefined : 'smoke'),
       spec: option('spec'), component: option('component'), scenario: option('scenario') };
     process.exitCode = await require('../lib/launch').launch(selection,
-      incremental ? option('base', 'HEAD') : undefined, args.includes('--allow-unmapped'));
+      incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined, args.includes('--allow-unmapped'));
   } else if (command === 'cleanup') {
     cleanup(config(), option('run')); console.log('Limpeza concluída.');
   } else if (command === 'report') {
@@ -161,7 +162,7 @@ async function main() {
   }
 }
 function showHelp() {
-  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] | selectors [--dir pasta] [--strict] | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target caminho [--apply | --rollback id] | cleanup --run id');
+  console.log('init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target caminho [--apply | --rollback id] | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

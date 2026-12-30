@@ -48,17 +48,18 @@ test('contrato rejeita resultados divergentes e verificações anteriores à aç
   assert.throws(() => generate({ kind: 'persistence', recordRequired: false,
     steps: [click, text, { action: 'reload' }] }), /verificação/);
   const set = { action: 'set', element: 'getInput', value: 'Ativo' }, reload = { action: 'reload' };
-  const saved = { action: 'visible', element: 'getToast' };
+  const absent = { action: 'hidden', element: 'getToast' };
+  const saved = { action: 'text', element: 'getToast', expected: 'Salvo.', confirmsSave: true };
   const persistence = { kind: 'persistence', recordRequired: false };
   for (const steps of [[set, click, reload, text], [saved, set, click, reload, text],
     [set, click, { action: 'visible', element: 'getInput' }, reload, text], [set, click, reload, saved, reload, text]])
-    assert.throws(() => generate({ ...persistence, steps }), /confirmação de sucesso/);
+    assert.throws(() => generate({ ...persistence, steps }), /confirmação de gravação/);
   assert.deepEqual(fs.readdirSync(destination), []);
   generate({ steps: [{ ...text, expected: 'Novo' }, click, text] });
   const catalog = require(path.join(destination, 'scenarios.json'));
   assert.equal(catalog[0].writes, true);
   assert.equal(catalog[0].expected, 'Ativo');
-  generate({ id: 'saved', ...persistence, steps: [set, click, saved, reload, text] });
+  generate({ id: 'saved', ...persistence, steps: [set, absent, click, saved, reload, text] });
   generate({ id: 'advance', ...transition, steps: [{ ...text, expected: 'Novo' }, click, text] });
   const { verifyCase } = require('../lib/scenario-contract');
   const entry = JSON.parse(fs.readFileSync(path.join(destination, 'scenarios.json'))).find(row => row.id === 'advance');
@@ -526,13 +527,15 @@ test('ajuste de Shadow DOM antecede cada comando e ações esperam o elemento', 
   await assert.rejects(execute(cfg, {}, { ...scenario, steps: [text] }), /ajuste de Shadow DOM do ChromeDriver indisponível/);
 });
 
-test('sete modelos geram passos verificáveis e exigem bindings completos', () => {
+test('oito modelos geram passos verificáveis e exigem bindings completos', () => {
   const { executable } = require('../lib/scenario-contract');
   const bindings = { element: 'getContent', expected: 'ok', visibility: 'visible', input: 'getInput',
     value: 'sintético', save: 'getSave', error: 'getError', output: 'getOutput', action: 'getAction',
-    status: 'getStatus', from: 'novo', success: 'getSuccess', persona: 'reader' };
-  for (const kind of Object.keys(require('../lib/patterns').catalog())) {
-    const scenario = { id: 'model', kind, effective: { route: rule.route, pattern: kind, bindings } };
+    status: 'getStatus', from: 'novo', success: 'getSuccess', message: 'Salvo.', persona: 'reader',
+    object: 'Account', record: 'accountId', field: 'Name' };
+  for (const [name, { plan }] of Object.entries(require('../lib/patterns').catalog())) {
+    const values = name === 'persistenceRecord' ? { ...bindings, value: bindings.expected } : bindings;
+    const scenario = { id: 'model', kind: plan.kind || name, effective: { route: rule.route, pattern: name, bindings: values } };
     const { steps } = executable(scenario);
     assert.ok(steps.length);
     scenario.effective.bindings = {};
@@ -576,4 +579,528 @@ test('autorização de interface é distinta da autorização de massa', () => {
   assert.equal(declined.ready, false);
   assert.deepEqual(declined.unresolved.map(q => q.id), ['allowUiWrites']);
   assert.equal(plan(input, { allowUiWrites: true }).ready, true);
+});
+
+// Gera pelos dois caminhos e confere o mesmo caso antes da execução.
+function everyPath(t, fields, message) {
+  const { writeScenarios } = require('../lib/build');
+  const { verifyCase } = require('../lib/scenario-contract');
+  const base = { ...rule, recordRequired: false, ...fields };
+  const viaPlan = () => build({ scope: 'conta', mode: 'generate', fixtureStrategy: 'fixtures/own.js', rules: [base] }, {}, { destination: project(t) });
+  const direct = () => writeScenarios([{ id: base.id, kind: base.kind, source: base.source,
+    effective: { ...base, suite: 'regression', component: 'panel' } }], { destination: project(t), direct: true });
+  const stored = () => verifyCase({ id: base.id, kind: base.kind, expected: base.expected, from: base.from },
+    { kind: base.kind, steps: base.steps });
+  for (const run of [viaPlan, direct, stored]) message ? assert.throws(run, message) : run();
+}
+
+test('transição exige a mesma leitura do mesmo elemento antes e depois do clique', t => {
+  const transition = { kind: 'transition', from: 'Novo', to: 'Ativo' };
+  const other = { action: 'text', element: 'getOther', expected: 'Novo' };
+  const before = { ...text, expected: 'Novo' };
+  // Falso positivo: outro elemento informa Novo e o status já está Ativo.
+  everyPath(t, { ...transition, steps: [other, text, click, text] }, /estado inicial/);
+  everyPath(t, { ...transition, steps: [other, click, text] }, /estado inicial/);
+  // Vale a última leitura antes do clique, não uma leitura antiga.
+  everyPath(t, { ...transition, steps: [before, text, click, text] }, /estado inicial/);
+  everyPath(t, { ...transition, steps: [{ ...before, action: 'value' }, click, text] }, /estado inicial/);
+  everyPath(t, { ...transition, steps: [{ ...before, expected: 'Outro' }, click, text] }, /estado inicial/);
+  everyPath(t, { ...transition, steps: [other, before, click, text] });
+  const stage = (attribute, expected) => ({ action: 'attribute', element: 'getCurrentStage', attribute, expected });
+  const staged = { kind: 'transition', from: 'Primeira', to: 'Segunda', expected: 'Segunda' };
+  everyPath(t, { ...staged, steps: [stage('title', 'Primeira'), click, stage('data-value', 'Segunda')] }, /estado inicial/);
+  everyPath(t, { ...staged, steps: [{ action: 'visible', element: 'getDetail' }, stage('data-value', 'Primeira'),
+    { action: 'visible', element: 'getNextStep' }, click, stage('data-value', 'Segunda'),
+    { action: 'text', element: 'getToastMessage', expected: 'Salvo.' }, { action: 'reload' },
+    stage('data-value', 'Segunda')] });
+  const { verifyCase } = require('../lib/scenario-contract');
+  const seen = action => ({ action, element: 'getPanel' });
+  verifyCase({ id: 'panel', kind: 'transition' }, { steps: [seen('hidden'), click, seen('visible')] });
+  verifyCase({ id: 'panel', kind: 'transition', from: 'visible' }, { steps: [seen('visible'), click, seen('hidden')] });
+  assert.throws(() => verifyCase({ id: 'panel', kind: 'transition' },
+    { steps: [seen('hidden'), seen('visible'), click, seen('visible')] }), /estado inicial/);
+});
+
+test('persistência exige sinal de gravação declarado entre salvar e a primeira recarga', t => {
+  const set = { action: 'set', element: 'getInput', value: 'Ativo' }, reload = { action: 'reload' };
+  const persistence = { kind: 'persistence' }, toast = { element: 'getToast' };
+  const absent = { action: 'hidden', ...toast };
+  const saved = { action: 'text', ...toast, expected: 'Registro salvo.', confirmsSave: true };
+  const reject = steps => everyPath(t, { ...persistence, steps }, /confirmação de gravação/);
+  reject([set, click, { action: 'visible', element: 'getSave' }, reload, text]);
+  reject([set, absent, click, { ...saved, confirmsSave: undefined }, reload, text]);
+  reject([set, click, { action: 'visible', element: 'getSave', confirmsSave: true }, reload, text]);
+  reject([set, click, { action: 'visible', element: 'getInput', confirmsSave: true }, reload, text]);
+  reject([set, click, { ...text, confirmsSave: true }, reload, text]);
+  reject([set, click, { action: 'text', element: 'getMirror', expected: 'Ativo', confirmsSave: true }, reload, text]);
+  // Um elemento genérico já estava na tela antes de salvar.
+  reject([set, click, { action: 'visible', element: 'getHeader', confirmsSave: true }, reload, text]);
+  reject([set, { action: 'visible', element: 'getHeader' }, click, { action: 'visible', element: 'getHeader', confirmsSave: true }, reload, text]);
+  reject([absent, saved, set, click, reload, text]);
+  reject([set, absent, saved, click, reload, text]);
+  reject([set, absent, click, reload, saved, reload, text]);
+  reject([set, absent, click, reload, saved, text]);
+  everyPath(t, { ...persistence, steps: [set, absent, click, saved, reload, text] });
+  everyPath(t, { ...persistence, steps: [set, absent, click, { action: 'visible', ...toast, confirmsSave: true }, reload, text] });
+  everyPath(t, { ...persistence, steps: [set, absent, click, saved, text] }, /recarga/);
+});
+
+test('relações ambíguas bloqueiam a limpeza sem nenhuma exclusão', t => {
+  const { dir, save, state, load, cfg } = isolated(t);
+  const fixtures = load('fixtures');
+  const calls = path.join(dir, 'deletes');
+  const fake = fs.readFileSync(path.join(dir, 'sf'), 'utf8');
+  fs.writeFileSync(path.join(dir, 'sf'), fake.replace('if (body.object === state.failDelete)',
+    "fs.appendFileSync(" + JSON.stringify(calls) + ", body.object + '\\n');\n      if (body.object === state.failDelete)"));
+  const deletes = () => fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean) : [];
+  fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create=c=>{const id=c.create('Account',{Name:c.run});" +
+    "return {cleanupRelations:[{object:'Opportunity',parentField:'AccountId',ownership:'parent',parentIds:[id]}]};};");
+  const { run } = fixtures.start(cfg, {});
+  const file = fixtures.fileFor(run), ledger = JSON.parse(fs.readFileSync(file));
+  const parent = ledger.records[0].id, valid = ledger.cleanupRelations[0];
+  const CreatedDate = '2026-01-02T00:00:00.000+0000', opp = '006000000000001AAA', item = '00k000000000001AAA';
+  save({ ...state(), records: { ...state().records,
+    [opp]: { attributes: { type: 'Opportunity' }, AccountId: parent, CreatedDate, Tag__c: 'outro' },
+    [item]: { attributes: { type: 'OpportunityLineItem' }, OpportunityId: opp, CreatedDate, Tag__c: 'outro' } } });
+  const before = state().records;
+  const child = { object: 'OpportunityLineItem', parentField: 'OpportunityId' };
+  for (const relations of [
+    [{ ...valid, markerField: 'Tag__c' }],
+    [{ ...valid, children: [{ ...child, ownership: 'parent', markerField: 'Tag__c' }] }],
+    [{ ...valid, ownership: 'outro' }],
+    [valid, { ...valid, ownership: undefined, markerField: 'Tag__c' }],
+    [{ ...valid, children: [{ ...child, markerField: 'Tag__c' }] }]
+  ]) {
+    fs.writeFileSync(file, JSON.stringify({ ...ledger, cleanupRelations: relations }));
+    assert.throws(() => fixtures.cleanup(cfg, run), /Limpeza bloqueada|Relação de limpeza/, JSON.stringify(relations));
+    assert.deepEqual(deletes(), []);
+    assert.deepEqual(state().records, before);
+    assert.equal(JSON.parse(fs.readFileSync(file)).records.length, 1);
+  }
+  // A retomada com o vínculo válido conclui a mesma execução.
+  fs.writeFileSync(file, JSON.stringify({ ...ledger, cleanupRelations: [{ ...valid, children: [{ ...child, ownership: 'parent' }] }] }));
+  fixtures.cleanup(cfg, run);
+  assert.deepEqual(state().records, {});
+  assert.deepEqual(deletes(), ['OpportunityLineItem', 'Opportunity', 'Account']);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test('impacto cobre kit e piloto fora do projeto ou registra a lacuna', t => {
+  const area = project(t), at = name => path.join(area, name);
+  const git = (name, ...args) => execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', ...args], { cwd: at(name) });
+  const put = (name, content = '') => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), content); };
+  const commit = name => { git(name, 'init', '-q'); git(name, 'add', '.'); git(name, 'commit', '-qm', 'base'); };
+  put('projeto/classes/A.cls', 'base');
+  commit('projeto');
+  put('piloto/utam.project.json', '{}');
+  put('piloto/scenarios.json', JSON.stringify([{ id: 'a', spec: 'specs/a.spec.js' }, { id: 'b', spec: 'specs/b.spec.js' }]));
+  put('piloto/specs/a.spec.js', 'base');
+  put('piloto/specs/b.spec.js', 'base');
+  put('kit/lib/core.js', 'base');
+  put('kit/wdio.conf.js', 'base');
+  const cfg = { ...require('../utam.project.example.json'), root: at('kit'), baseDir: at('piloto'), projectRoot: at('projeto'),
+    configFile: at('piloto/utam.project.json') };
+  put('piloto/specs/a.spec.js', 'alterado');
+  const blind = changed(cfg);
+  assert.equal(blind.complete, false);
+  assert.deepEqual(blind.gaps.map(gap => gap.path).sort(), ['../kit', '../piloto']);
+  assert.deepEqual(blind.roots.map(root => root.path), ['.']);
+  // Com Git próprio, cada pasta usa a sua referência.
+  put('piloto/specs/a.spec.js', 'base');
+  commit('piloto');
+  commit('kit');
+  assert.equal(changed(cfg).complete, true);
+  assert.deepEqual(changed(cfg).scenarios, []);
+  put('piloto/specs/a.spec.js', 'alterado');
+  const seen = changed(cfg);
+  assert.deepEqual(seen.scenarios, ['a']);
+  assert.equal(seen.complete, true);
+  assert.deepEqual(seen.files, ['../piloto/specs/a.spec.js']);
+  assert.equal(new Set(seen.roots.map(root => root.base)).size, 3);
+  put('kit/lib/core.js', 'alterado');
+  assert.deepEqual(changed(cfg).scenarios, ['a', 'b']);
+  git('kit', 'checkout', '-q', '.');
+  // Uma revisão do projeto não identifica a base dos outros repositórios.
+  const base = git('projeto', 'rev-parse', 'HEAD').toString().trim();
+  assert.equal(changed(cfg, base).complete, false);
+  const consumer = git('piloto', 'rev-parse', 'HEAD').toString().trim();
+  assert.deepEqual(changed(cfg, base, { consumer, kit: 'HEAD' }).scenarios, ['a']);
+  assert.equal(changed(cfg, base, { consumer, kit: 'HEAD' }).complete, true);
+  assert.throws(() => changed(cfg, base, { consumer: 'inexistente', kit: 'HEAD' }));
+  // Uma entrada ignorada pelo Git também não tem referência.
+  git('piloto', 'checkout', '-q', '.');
+  put('piloto/.gitignore', 'fixtures/\n');
+  put('piloto/fixtures/massa.js');
+  git('piloto', 'add', '.'); git('piloto', 'commit', '-qm', 'ignora');
+  assert.deepEqual(changed({ ...cfg, fixtureFactory: 'fixtures/massa.js' }).gaps.map(gap => gap.path), ['../piloto/fixtures/massa.js']);
+});
+
+test('rotas são resolvidas por configuração e validadas antes da massa', t => {
+  const { dir, cfg, load } = isolated(t);
+  const { preflight } = load('access');
+  for (const name of ['cases', 'specs']) fs.mkdirSync(path.join(dir, name));
+  const appId = '06m000000000001AAA';
+  const item = { id: 'panel', spec: 'specs/panel.spec.js', writes: false, appContexts: ['A'] };
+  const selection = { files: [path.join(dir, item.spec)], expected: [item] };
+  const check = (route, routeParams, extra = {}) => {
+    fs.writeFileSync(path.join(dir, 'cases/panel.json'), JSON.stringify({ route: null, routes: { A: route }, appContexts: ['A'],
+      steps: [{ action: 'visible', element: 'getContent' }] }));
+    return preflight({ ...cfg, appObserver: 'observe.js', routeParams, ...extra }, selection);
+  };
+  const app = '/lightning/app/{{config.appId}}/n/Home';
+  check(app, { appId }, { fixtureFactory: null });
+  check('/lightning/app/{{config.appId}}/r/Account/{{accountId}}/view', { appId });
+  assert.throws(() => check(app, undefined), /routeParams\.appId/);
+  assert.throws(() => check(app, { appId: '' }), /routeParams\.appId/);
+  assert.throws(() => check(app, { appId: '001000000000001AAA' }), /app/i);
+  assert.throws(() => check(app, { appId: '<APP_ID>' }), /routeParams\.appId/);
+  assert.throws(() => check('/lightning/app/<APP_ID>/n/Home', {}), /Rota/);
+  assert.throws(() => check('/outra/pagina', {}), /Rota/);
+  assert.throws(() => check('/lightning/r/Account/{{accountId}}/view', {}, { fixtureFactory: null }), /fixtureFactory/);
+  const { route } = load('data');
+  assert.equal(route(app, { routeParams: { appId } }), '/lightning/app/' + appId + '/n/Home');
+  const { executable } = require('../lib/scenario-contract');
+  assert.ok(executable({ id: 'panel', kind: 'text', effective: { ...rule, route: app, steps: [text] } }));
+  const planned = plan({ scope: 'conta', mode: 'generate', rules: [{ ...rule, route: app }] });
+  assert.equal(planned.scenarios[0].effective.recordRequired, false);
+});
+
+test('caso com pendência declarada não navega nem aprova', async t => {
+  const { cfg, load } = isolated(t);
+  const { execute } = load('scenario-runner');
+  const { verifyCase } = load('scenario-contract');
+  const steps = [{ action: 'set', element: 'getInput', value: 'x' }, click, { action: 'reload' }, { ...text, expected: 'x' }];
+  const entry = { id: 'panel', kind: 'persistence' };
+  assert.throws(() => verifyCase(entry, { steps }), /confirmação/);
+  verifyCase(entry, { steps, pending: 'Falta observar o sinal de gravação.' });
+  assert.throws(() => verifyCase(entry, { steps, pending: ' ' }), /pending/);
+  global.browser = { url() { throw new Error('navegou'); } };
+  global.pending = reason => { throw 'marked Pending: ' + reason; };
+  t.after(() => { delete global.browser; delete global.pending; });
+  await assert.rejects(execute({ ...cfg, allowUiWrites: true }, {}, { route: rule.route, steps, pending: 'Falta observar.' }),
+    error => typeof error === 'string' && /Falta observar/.test(error));
+});
+
+test('ausência usa o mesmo seletor visto em outro app e um controle na região', async t => {
+  const { dir, cfg, load } = isolated(t);
+  const { execute } = load('scenario-runner');
+  const reports = load('report');
+  for (const folder of ['src', 'pageObjects']) fs.mkdirSync(path.join(dir, folder));
+  const css = value => ({ selector: { css: value } });
+  const region = (name, elements) => ({ name, ...css(name), shadow: { elements } });
+  fs.writeFileSync(path.join(dir, 'src/home.utam.json'), JSON.stringify({ root: true, elements: [
+    { name: 'card', ...css('c-card') }, { name: 'sibling', ...css('c-sibling') },
+    region('top', [{ name: 'topCard', ...css('c-card') }, { name: 'greeting', ...css('c-greeting') }, { name: 'wrongCard', ...css('c-crad') }]),
+    region('left', [{ name: 'leftCard', ...css('c-card') }])] }));
+  fs.writeFileSync(path.join(dir, 'pageObjects/home.js'), 'module.exports = class Home {};');
+  const Page = require(path.join(dir, 'pageObjects/home.js'));
+  global.browser = { url() {}, async waitUntil(check) { if (!await check()) throw new Error('timeout'); } };
+  t.after(() => { delete global.browser; delete global.utam; });
+  const on = { isVisible: () => true }, visible = element => ({ action: 'visible', element }), hidden = element => ({ action: 'hidden', element });
+  const catalog = [{ id: 'shown' }, { id: 'absent' }];
+  let run = 0;
+  async function check(steps, control = true) {
+    process.env.UTAM_EXECUTION_ID = (++run).toString(16).padStart(24, 'd');
+    reports.begin({}, process.env.UTAM_EXECUTION_ID, catalog);
+    const absent = { getGreeting: () => on, getSibling: () => on, getCard: () => null, getTopCard: () => null, getLeftCard: () => null, getWrongCard: () => null };
+    for (const [id, route, list, page] of [...(control ? [['shown', '/lightning/n/One', [visible('getCard')], { getCard: () => on }]] : []),
+      ['absent', '/lightning/n/Two', steps, absent]]) {
+      global.utam = { load: () => page };
+      await execute(cfg, Page, { route, scenarioId: id, steps: list });
+      reports.event({ title: '[' + id + ']' }, { passed: true });
+    }
+    return reports.finish({}, 0, catalog.slice(control ? 0 : 1), 'not-required');
+  }
+  assert.equal((await check([visible('getGreeting'), hidden('getTopCard')])).status, 'passed');
+  const error = async (...args) => reports.failures(await check(...args)).pending[0]?.error;
+  assert.match(await error([visible('getGreeting'), hidden('getTopCard')], false), /controle positivo/);
+  assert.match(await error([visible('getGreeting'), hidden('getLeftCard')]), /alcance/);
+  assert.match(await error([visible('getSibling'), hidden('getTopCard')]), /alcance/);
+  assert.match(await error([visible('getGreeting'), hidden('getWrongCard')]), /controle positivo/);
+});
+test('revisão: controle com filtro, última leitura, sinal e tipo do caso', async t => {
+  const { verifyCase } = require('../lib/scenario-contract');
+  const step = (action, element, extra = {}) => ({ action, element, ...extra });
+  const move = steps => verifyCase({ id: 'panel', kind: 'transition' }, { kind: 'transition', steps });
+  const state = value => step('attribute', 'getStatus', { attribute: 'data-value', expected: value });
+  move([state('Rascunho'), click, state('Aprovado')]);
+  assert.throws(() => move([state('Rascunho'), step('text', 'getStatus', { expected: 'Aprovado' }), click, state('Aprovado')]), /estado inicial/);
+  assert.throws(() => move([state('Rascunho'), step('hidden', 'getStatus'), click, state('Aprovado')]), /estado inicial/);
+  const save = signal => verifyCase({ id: 'panel', kind: 'persistence' }, { kind: 'persistence', steps: [
+    step('set', 'getInput', { value: 'x' }), step('hidden', 'getToast'), click, { ...signal, confirmsSave: true },
+    { action: 'reload' }, step('text', 'getOutput', { expected: 'x' })] });
+  save(step('text', 'getToast', { expected: 'Salvo.' }));
+  save(step('visible', 'getToast'));
+  assert.throws(() => save(step('attribute', 'getToast', { attribute: 'title', expected: 'ok' })), /confirmação de gravação/);
+  assert.throws(() => save(step('text', 'getToast', { expected: ' ' })), /confirmação de gravação/);
+  assert.throws(() => verifyCase({ id: 'panel', kind: 'text' }, { kind: 'persistence', steps: [text] }), /kind/);
+
+  const { dir, cfg, load } = isolated(t);
+  const { execute } = load('scenario-runner'), reports = load('report');
+  for (const folder of ['src', 'pageObjects']) fs.mkdirSync(path.join(dir, folder));
+  const button = (name, prefix) => ({ name, selector: { css: 'button' }, filter: [{ matcher: { type: 'stringContains', args: [prefix] } }] });
+  fs.writeFileSync(path.join(dir, 'src/home.utam.json'), JSON.stringify({ root: true, elements: [button('cancel', 'Cancelar'), button('del', 'Excliur')] }));
+  fs.writeFileSync(path.join(dir, 'pageObjects/home.js'), 'module.exports = class Home {};');
+  global.browser = { url() {}, async waitUntil(check) { if (!await check()) throw new Error('timeout'); } };
+  global.utam = { load: () => ({ getCancel: () => ({ isVisible: () => true }), getDel: () => null }) };
+  t.after(() => { delete global.browser; delete global.utam; });
+  process.env.UTAM_EXECUTION_ID = 'e'.repeat(24);
+  reports.begin({}, process.env.UTAM_EXECUTION_ID, [{ id: 'absent' }]);
+  await execute(cfg, require(path.join(dir, 'pageObjects/home.js')), { route: rule.route, scenarioId: 'absent',
+    steps: [step('visible', 'getCancel'), step('hidden', 'getDel')] });
+  reports.event({ title: '[absent]' }, { passed: true });
+  assert.equal(reports.finish({}, 0, [{ id: 'absent' }], 'not-required').status, 'incomplete');
+});
+test('revisão: app sem rota é recusado antes da massa', t => {
+  const { dir, cfg, load } = isolated(t);
+  for (const name of ['cases', 'specs']) fs.mkdirSync(path.join(dir, name));
+  const item = { id: 'panel', spec: 'specs/panel.spec.js', writes: false, appContexts: ['A', 'B'] };
+  const check = data => {
+    fs.writeFileSync(path.join(dir, 'cases/panel.json'), JSON.stringify({ route: null, appContexts: ['A', 'B'], steps: [step], ...data }));
+    return load('access').preflight({ ...cfg, appObserver: 'observe.js' }, { files: [path.join(dir, item.spec)], expected: [item] });
+  };
+  const step = { action: 'visible', element: 'getContent' }, home = '/lightning/n/Home';
+  check({ routes: { A: home, B: home } });
+  check({ route: home });
+  check({ routes: { A: home }, pending: 'Falta a rota de B.' });
+  assert.throws(() => check({ routes: { A: home } }), /Rota/);
+  assert.throws(() => check({}), /Rota/);
+});
+test('revisão: impacto cobre dependências, runner e kit ignorados', t => {
+  const area = project(t), at = name => path.join(area, name);
+  const git = (name, ...args) => execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', ...args], { cwd: at(name) });
+  const put = (name, content = '') => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), content); };
+  const catalog = (...dependencies) => put('p/scenarios.json', JSON.stringify([{ id: 'a', spec: 'specs/a.spec.js', dependencies }]));
+  const commit = () => { git('p', 'add', '.'); git('p', 'commit', '-qm', 'base'); };
+  put('p/.gitignore', 'vendor/\npageObjects/\nprivado/\nutam.project.json\n');
+  put('p/specs/a.spec.js');
+  put('p/src/base.utam.json', '{}');
+  put('p/pageObjects/base.js');
+  put('p/utam.project.json', '{}');
+  put('p/kit/lib/core.js');
+  put('p/kit/wdio.conf.js');
+  catalog('src/base.utam.json', 'pageObjects/base.js');
+  git('p', 'init', '-q'); commit();
+  const cfg = { ...require('../utam.project.example.json'), root: at('p/kit'), baseDir: at('p'), projectRoot: at('p'), configFile: at('p/utam.project.json') };
+  const gaps = extra => { const result = changed({ ...cfg, ...extra }); assert.equal(result.complete, !result.gaps.length); return result.gaps.map(gap => gap.path); };
+  // O arquivo compilado é representado pelo fonte. A configuração privada só é informada.
+  assert.deepEqual(gaps(), []);
+  assert.deepEqual(changed(cfg).ignored, ['utam.project.json']);
+  put('p/vendor/kit/lib/core.js'); put('p/vendor/kit/lib/other.js'); put('p/vendor/kit/wdio.conf.js');
+  assert.deepEqual(gaps({ root: at('p/vendor/kit') }), ['vendor/kit']);
+  put('p/privado/runner.js');
+  assert.deepEqual(gaps({ runnerConfig: '../privado/runner.js' }), ['privado/runner.js']);
+  put('fora/Shared.cls');
+  catalog('privado/runner.js', '../fora/*.cls', 'classes/Inexistente.cls'); commit();
+  assert.deepEqual(gaps().sort(), ['../fora', 'classes/Inexistente.cls', 'privado/runner.js']);
+  // Excluir uma dependência é uma mudança conhecida, sem lacuna.
+  put('p/classes/A.cls'); catalog('classes/A.cls'); commit();
+  fs.rmSync(at('p/classes/A.cls'));
+  assert.deepEqual(gaps(), []);
+  assert.deepEqual(changed(cfg).scenarios, ['a']);
+  // Dependência em Git aninhado usa a revisão desse repositório.
+  put('p/classes/A.cls'); put('p/app/B.cls', 'base');
+  git('p/app', 'init', '-q'); git('p/app', 'add', '.'); git('p/app', 'commit', '-qm', 'base');
+  catalog('app/B.cls'); git('p', 'add', 'scenarios.json', 'classes'); git('p', 'commit', '-qm', 'app');
+  put('p/app/B.cls', 'alterado');
+  assert.deepEqual(changed(cfg).scenarios, ['a']);
+  // Várias entradas do mesmo repositório sem base formam uma lacuna.
+  put('fora/cat/x.cls'); put('fora/dog/y.cls'); git('fora', 'init', '-q'); git('fora', 'add', '.'); git('fora', 'commit', '-qm', 'base');
+  catalog('../fora/cat/x.cls', '../fora/dog/y.cls'); git('p', 'add', 'scenarios.json'); git('p', 'commit', '-qm', 'fora');
+  const base = git('p', 'rev-parse', 'HEAD').toString().trim();
+  assert.equal(changed(cfg, base).gaps.filter(gap => gap.path.startsWith('../fora')).length, 1);
+});
+test('revisão: pendência informada no plano chega ao caso gerado', t => {
+  const dir = project(t);
+  build({ scope: 'conta', mode: 'generate', rules: [{ ...rule, recordRequired: false, steps: [text], pending: 'Falta o sinal.' }] }, {}, { destination: dir });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'cases', rule.id + '.json'))).pending, 'Falta o sinal.');
+});
+test('revisão: exclusões em Git aninhado e pastas declaradas entram no impacto', t => {
+  const area = project(t), at = name => path.join(area, name);
+  const git = (name, ...args) => execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', ...args], { cwd: at(name) });
+  const put = (name, content = '') => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), content); };
+  const cfg = { ...require('../utam.project.example.json'), root: area, baseDir: area, projectRoot: area };
+  put('specs/a.spec.js'); put('wdio.conf.js'); put('.gitignore', 'app/\n');
+  put('app/classes/A.cls'); put('app/triggers/A.trigger'); put('util/a.txt');
+  git('app', 'init', '-q'); git('app', 'add', '.'); git('app', 'commit', '-qm', 'base');
+  git('.', 'init', '-q');
+  const impact = pattern => {
+    put('scenarios.json', JSON.stringify([{ id: 'a', spec: 'specs/a.spec.js', dependencies: [pattern] }]));
+    git('.', 'add', '.'); git('.', 'commit', '-qm', 'base', '--allow-empty');
+    return () => changed(cfg);
+  };
+  let run = impact('app/**');
+  assert.deepEqual([run().complete, run().scenarios], [true, []]);
+  fs.rmSync(at('app/triggers'), { recursive: true });
+  assert.deepEqual(run().scenarios, ['a']);
+  git('app', 'checkout', '-q', '.');
+  run = impact('app/classes/*.cls');
+  fs.rmSync(at('app/classes'), { recursive: true });
+  assert.deepEqual(run().scenarios, ['a']);
+  git('app', 'checkout', '-q', '.');
+  run = impact('**/*.trigger');
+  fs.rmSync(at('app/triggers/A.trigger'));
+  put('app/triggers/B.trigger');
+  assert.deepEqual(run().scenarios, ['a']);
+  // Um link para dentro do repositório aninhado não prende a busca pela raiz.
+  put('app/classes/A.cls', 'alterado');
+  fs.symlinkSync(at('app/classes'), at('atalho'), 'dir');
+  assert.ok(Array.isArray(impact('atalho/A.cls')().gaps));
+  for (const pattern of ['util', 'util/']) {
+    run = impact(pattern);
+    assert.deepEqual([run().complete, run().scenarios], [true, []]);
+    put('util/a.txt', pattern);
+    assert.deepEqual(run().scenarios, ['a']);
+  }
+});
+test('limpeza com campo igual ao do pai aceita só o vínculo comprovado', t => {
+  const { dir, save, state, load, cfg } = isolated(t);
+  const fixtures = load('fixtures');
+  const creator = '005000000000001AAA', other = '005000000000002AAA';
+  fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create=c=>{const id=c.create('Opportunity',{Name:c.run});" +
+    "return {cleanupRelations:[{object:'OpportunityTeamMember',parentField:'OpportunityId',ownership:'parent'," +
+    "sameAsParent:{UserId:'CreatedById'},parentIds:[id]}]};};");
+  const attempt = (members, { parentFields = { CreatedById: creator }, relation } = {}) => {
+    fs.rmSync(path.join(dir, '.utam-state/runs'), { recursive: true, force: true });
+    save({ ...state(), records: {} });
+    const { run } = fixtures.start(cfg, {});
+    const file = fixtures.fileFor(run), ledger = JSON.parse(fs.readFileSync(file)), parent = ledger.records[0].id;
+    const records = { [parent]: { ...state().records[parent], ...parentFields } };
+    members.forEach((fields, index) => { records['00q00000000000' + (index + 1) + 'AAA'] = { attributes: { type: 'OpportunityTeamMember' },
+      OpportunityId: parent, CreatedDate: '2026-01-02T00:00:00.000+0000', ...fields }; });
+    save({ ...state(), records });
+    if (relation) fs.writeFileSync(file, JSON.stringify({ ...ledger, cleanupRelations: [{ ...ledger.cleanupRelations[0], ...relation }] }));
+    return { run, file, parent, records };
+  };
+  const blocked = (members, options) => {
+    const made = attempt(members, options);
+    assert.throws(() => fixtures.cleanup(cfg, made.run), /Limpeza bloqueada|Relação de limpeza/);
+    assert.deepEqual(state().records, made.records);
+    assert.ok(fs.existsSync(made.file));
+    return made;
+  };
+  const mine = { UserId: creator };
+  const { run, file } = attempt([mine]);
+  fixtures.cleanup(cfg, run);
+  assert.deepEqual(state().records, {});
+  assert.equal(fs.existsSync(file), false);
+  blocked([{ UserId: other }]);
+  blocked([{}]);
+  blocked([mine], { parentFields: {} });
+  blocked([{}], { parentFields: {} });
+  blocked([{ ...mine, CreatedDate: '2025-12-31T00:00:00.000+0000' }]);
+  // Declarações sem sentido são recusadas antes de consultar.
+  for (const relation of [{ sameAsParent: {} }, { sameAsParent: 'UserId' }, { sameAsParent: { 'UserId, Name': 'CreatedById' } },
+    { sameAsParent: { UserId: '' } }, { ownership: 'unproven' }, { ownership: undefined, markerField: 'Tag__c' }])
+    blocked([mine], { relation });
+  // Um membro estranho bloqueia também o do criador. Sem ele, a mesma execução é retomada.
+  const mixed = blocked([mine, { UserId: other }]);
+  const left = state().records;
+  delete left['00q000000000002AAA'];
+  save({ ...state(), records: left });
+  fixtures.cleanup(cfg, mixed.run);
+  assert.deepEqual(state().records, {});
+});
+const recordSteps = (over = {}, extra = {}) => [
+  { action: 'set', element: 'getInput', value: 'novo', field: 'Description', ...extra.set },
+  { action: 'click', element: 'getSave' },
+  { action: 'record', object: 'Opportunity', record: 'opportunityId', field: 'Description', expected: 'novo', confirmsSave: true, ...over },
+  { action: 'reload' },
+  { action: 'text', element: 'getOutput', expected: 'novo', field: 'Description', ...extra.result }];
+test('consulta ao registro comprova a gravação só na posição, no campo e no valor certos', t => {
+  const paths = (steps, message) => everyPath(t, { kind: 'persistence', expected: 'novo', steps }, message);
+  const steps = recordSteps(), [set, save, record, reload, result] = steps;
+  const saving = /confirmação de gravação/;
+  paths(steps);
+  paths([set, { action: 'set', element: 'getOther', value: 'x' }, save, record, reload, result]);
+  paths([set, record, save, reload, result], saving);
+  paths([set, save, reload, record, result], saving);
+  paths([set, save, record, record, reload, result], saving);
+  // A edição precisa pertencer ao mesmo clique, sem recarga no meio.
+  paths([set, save, reload, { action: 'set', element: 'getOther', value: 'x' }, save, record, reload, result], saving);
+  paths(recordSteps({ field: 'Name' }), saving);
+  paths(recordSteps({ expected: 'outro' }), saving);
+  paths(recordSteps({}, { set: { field: undefined } }), saving);
+  paths(recordSteps({}, { set: { field: 'Name' } }), saving);
+  paths(recordSteps({}, { result: { field: undefined } }), saving);
+  paths([set, save, record, reload, { action: 'visible', element: 'getOutput', field: 'Description' }], saving);
+  for (const over of [{ confirmsSave: undefined }, { object: "Opportunity WHERE Id != ''" }, { object: undefined }, { field: 'Description, Name' },
+    { field: 'Account.Name' }, { record: "x' OR Id != '" }, { record: undefined }, { expected: '' }, { expected: 1 }, { element: 'getSave' }])
+    paths(recordSteps(over), /passo 3/);
+  everyPath(t, { kind: 'text', expected: 'novo', steps: [set, save, record, result] }, saving);
+  // A consulta depende da massa, mesmo com uma rota sem registro.
+  const planned = plan({ scope: 'conta', mode: 'generate', rules: [{ ...rule, kind: 'persistence', expected: 'novo', recordRequired: false, steps }] }, {});
+  assert.equal(planned.scenarios[0].effective.recordRequired, true);
+  const { expand } = require('../lib/patterns');
+  const { executable } = require('../lib/scenario-contract');
+  const bindings = { input: 'getInput', value: 'novo', save: 'getSave', object: 'Opportunity', record: 'opportunityId', field: 'Description', output: 'getOutput', expected: 'novo' };
+  assert.equal(expand('persistenceRecord', bindings).kind, 'persistence');
+  assert.equal(executable({ id: 'panel', kind: 'persistence', effective: { ...rule, expected: 'novo', pattern: 'persistenceRecord', bindings } }).steps.length, 5);
+});
+test('consulta ao registro usa só a massa da execução e falha sem prova', async t => {
+  const { dir, cfg: base, save, state, load } = isolated(t);
+  const fixtures = load('fixtures'), reports = load('report');
+  const { execute } = load('scenario-runner');
+  const cfg = { ...base, allowUiWrites: true };
+  fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create=c=>({opportunityId:c.create('Opportunity',{Name:c.run}),outsideId:'006000000000099AAA'});");
+  global.browser = { url() {}, refresh() {}, execute: async () => true, async waitUntil(check) { if (!await check()) throw new Error('timeout'); } };
+  t.after(() => { delete global.browser; delete global.utam; });
+  let run = 0, clicks = 0, reloads = 0;
+  async function attempt({ steps = recordSteps({ timeoutMs: 1 }), initial, onSave = row => { row.Description = 'novo'; }, prepare = () => {} } = {}) {
+    process.env.UTAM_EXECUTION_ID = (++run).toString(16).padStart(24, 'c');
+    save({ ...state(), sandbox: true, records: {} });
+    const made = fixtures.start(cfg, {}), id = JSON.parse(fs.readFileSync(made.dataFile)).opportunityId;
+    environment(t, { UTAM_FIXTURE_FILE: made.dataFile });
+    const change = fn => { const current = state(); fn(current.records[id], current); save(current); };
+    change(row => { row.Description = initial ?? null; });
+    prepare({ made, change });
+    clicks = reloads = 0;
+    global.browser.refresh = () => { reloads++; };
+    const visible = { isVisible: () => true };
+    global.utam = { load: () => ({ getInput: () => ({ ...visible, setText() {} }), getOutput: () => ({ ...visible, getText: () => 'novo' }),
+      getSave: () => ({ ...visible, click() { clicks++; change(onSave); } }) }) };
+    reports.begin({}, process.env.UTAM_EXECUTION_ID, [{ id: 'panel' }]);
+    let error;
+    try { await execute(cfg, {}, { route: rule.route, kind: 'persistence', writes: true, scenarioId: 'panel', steps }); } catch (failure) { error = failure; }
+    const row = reports.event({ title: '[panel]' }, { passed: !error, error });
+    return { error, row };
+  }
+  const ok = await attempt();
+  assert.equal(ok.error, undefined);
+  assert.equal(ok.row.outcome, 'passed');
+  // O relatório informa que a prova veio da consulta, não da tela.
+  assert.deepEqual(ok.row.saveProof, { source: 'record-query', object: 'Opportunity', field: 'Description' });
+  assert.match(load('html').render({ scenarios: [ok.row] }), /consulta ao registro/);
+  const fails = async (options, message, expected = {}) => {
+    const { error, row } = await attempt(options);
+    assert.match(error?.message || '', message);
+    assert.equal(row.outcome, 'failed');
+    assert.equal(row.saveProof, undefined);
+    assert.deepEqual({ clicks, reloads }, { clicks: 1, reloads: 0, ...expected });
+  };
+  // Já estava igual, ou o registro não é da execução: nada é salvo.
+  await fails({ initial: 'novo' }, /antes de salvar/, { clicks: 0 });
+  await fails({ steps: recordSteps({ record: 'outsideId' }) }, /manifesto/, { clicks: 0 });
+  await fails({ steps: recordSteps({ record: 'inexistente' }) }, /manifesto/, { clicks: 0 });
+  await fails({ steps: recordSteps({ object: 'Account' }) }, /manifesto/, { clicks: 0 });
+  await fails({ steps: recordSteps({ object: "Opportunity WHERE Id != ''" }) }, /inválid/, { clicks: 0 });
+  await fails({ prepare: ({ change }) => change((row, current) => { current.sandbox = false; }) }, /sandbox/, { clicks: 0 });
+  await fails({ onSave() {} }, /Registro sem o valor esperado/);
+  await fails({ onSave: row => { row.Description = 'outro'; } }, /Registro sem o valor esperado/);
+  await fails({ onSave: (row, current) => { current.records = {}; } }, /consulta/i);
+  await fails({ onSave: (row, current) => { current.failQuery = true; } }, /Salesforce CLI/);
+  // Uma gravação que demora é aceita dentro do prazo.
+  let reads = 0;
+  const slow = load('record');
+  assert.equal(await slow.waitForValue(() => ++reads < 3 ? 'velho' : 'novo', 'novo', 1000, 1), true);
+  assert.equal(await slow.waitForValue(() => 'velho', 'novo', 20, 1), false);
+});
+test('consulta ao registro exige fábrica antes de abrir o navegador', t => {
+  const { dir, cfg, load } = isolated(t);
+  for (const name of ['cases', 'specs']) fs.mkdirSync(path.join(dir, name));
+  const item = { id: 'panel', spec: 'specs/panel.spec.js', kind: 'persistence', writes: true };
+  fs.writeFileSync(path.join(dir, 'cases/panel.json'), JSON.stringify({ route: rule.route, kind: 'persistence', writes: true, steps: recordSteps() }));
+  const check = extra => load('access').preflight({ ...cfg, allowUiWrites: true, ...extra }, { files: [path.join(dir, item.spec)], expected: [item] });
+  check({});
+  assert.throws(() => check({ fixtureFactory: null }), /fixtureFactory/);
 });

@@ -43,9 +43,48 @@ A suíte também passou a cobrir aceites que não tinham teste: recusa de sandbo
 
 O piloto de leitura no projeto consumidor também levou a três ajustes. O log ao vivo mostra o resultado final dos cenários com `hidden`, só anuncia massa quando há fábrica e a categoria `element-not-found` separa elemento não encontrado de possível defeito da aplicação.
 
-**Piloto autorizado no projeto consumidor, em sandbox.** Leitura, persistência e transição de etapa passaram com código 0 e sem registros residuais. O cartão ausente na Home do segundo app ficou pendente, porque fica em outra profundidade de shadow e o kit não comprova o alcance. A chamada externa da aplicação não foi exercitada. A matriz da seção 7 segue parcial: faltam obrigatoriedade, entrada inválida, permissões por persona e recuperação após interrupção.
+**Piloto autorizado no projeto consumidor, em sandbox.** Leitura, persistência e transição de etapa passaram com código 0 e sem registros residuais. O cartão ausente na Home do segundo app ficou pendente nessa etapa, por falta de controle na região, e foi comprovado na seguinte. A chamada externa da aplicação não foi exercitada. A matriz da seção 7 segue parcial: faltam obrigatoriedade, entrada inválida, permissões por persona e recuperação após interrupção.
 
-O piloto também levou ao núcleo o ajuste de Shadow DOM do ChromeDriver, a espera antes de `click` e `set`, o registro da limpeza feita por compensação e `--help` em qualquer comando. Com o ajuste e a espera já no núcleo, quatro jornadas de escrita foram repetidas e passaram com código 0, sem resíduos. O registro da compensação só tem prova em simulação. Continuam abertos o comando `changed` com o kit fora do projeto e um ChromeDriver que ficou aberto após uma interrupção manual, ainda não reproduzido.
+O piloto também levou ao núcleo o ajuste de Shadow DOM do ChromeDriver, a espera antes de `click` e `set`, o registro da limpeza feita por compensação e `--help` em qualquer comando. Com o ajuste e a espera já no núcleo, quatro jornadas de escrita foram repetidas e passaram com código 0, sem resíduos. O registro da compensação só tem prova em simulação. O comando `changed` com o kit fora do projeto e os processos restantes após uma interrupção foram tratados na etapa seguinte.
+
+## Correções sobre o commit 5775143
+
+Onze regressões do kit foram escritas antes dos ajustes e falharam no código de `5775143`. Os quatro testes do piloto do consumidor foram escritos junto com a montagem. Os sete achados se reproduziram. Mais cinco regressões cobrem o que a revisão independente e o QA encontraram, outra cobre a regra `sameAsParent` e três cobrem a confirmação por consulta.
+
+| Achado | Arquivos | Teste de regressão | Resultado | Pendência |
+|---|---|---|---|---|
+| 1. Seis cenários reproduzíveis | `lib/data.js`, `lib/access.js`, `lib/intake.js`, `lib/scenario-contract.js` e, no piloto, `montar.js`, `cases/` e README | Rotas resolvidas por configuração, rota inválida sem criar massa e `test/montagem.test.js` no piloto | Local: a cópia limpa compila os dois Page Objects e seleciona os seis IDs. Configuração ausente e ID inválido são recusados | Nenhuma conhecida. Os quatro cenários com massa passaram na sandbox, ver abaixo |
+| 2. Transição sem mudança | `lib/scenario-contract.js` | Transição exige a mesma leitura, nos dois geradores e em `verifyCase` | Local: o falso positivo é recusado e o caso de mudança de etapa continua válido | Nenhuma conhecida. O caso de mudança de etapa passou na sandbox |
+| 3. Confirmação de gravação | `lib/scenario-contract.js`, `lib/scenario-runner.js`, modelo `persistence`, exemplo e guias | Persistência exige sinal declarado e caso com pendência não navega | Local: as sequências incorretas são recusadas | Nenhum toast ou alerta apareceu na edição em linha, ver abaixo. Os dois casos de descrição passaram a usar consulta ao registro |
+| 4. Limpeza de massa | `lib/fixtures.js` e a fábrica do piloto | Relações ambíguas, árvore mista e retomada, e limpeza da fábrica do piloto | Local: nenhuma exclusão nos casos bloqueados | Limpeza de contas, oportunidade, item e membro de equipe concluída na sandbox. Um dos descendentes declarados não foi exercitado, porque a tela não criou nenhum. O membro é aceito só se for o criador da oportunidade sintética (`sameAsParent`), por decisão do responsável |
+| 5. Impacto fora do projeto | `lib/changed.js`, `lib/launch.js`, `bin/utam-kit.js` | Kit e piloto em outro Git, sem Git, ignorados e com base própria, e bloqueio de `run --changed` | Local: a lacuna aparece em `gaps` e `complete` é `false` | Três limites de baixo impacto, ver abaixo |
+| 6. Interrupção do launcher | `lib/launch.js` | Sinal no grupo, `SIGINT` direto com massa e `SIGTERM` direto | Local: uma entrega, código 130 ou 143, relatório finalizado e nenhum filho. Real: uma leitura com Chrome interrompida terminou com 130 e nenhum processo restante | Interrupção com massa real e no Windows não exercitadas |
+| 7. Ausência no segundo app | `lib/scenario-runner.js`, `lib/report.js` e, no piloto, o Page Object da Home | Controle na região, em outra região e seletor incorreto | Observado na sandbox: cartão visível no primeiro app e ausente nas quatro regiões do segundo, cada uma com um componente visível | Nenhuma conhecida |
+
+**Local.** Verificações desta etapa com Node 24.22.3. Simulações não comprovam comportamento da org.
+
+**Observado na sandbox, somente leitura, com massa e escrita pela interface desabilitadas.** `run --suite smoke` terminou com código 0, dois cenários aprovados. A estrutura de regiões das duas Homes foi conferida na tela.
+
+**Revisão independente e QA.** Duas rodadas encontraram e esta etapa corrigiu: controle positivo que ignorava filtros do seletor, lacunas de `changed` em dependências, runner e kit ignorados, transição que pulava a última leitura, app sem rota descoberto só no worker, sinal por atributo que nunca seria aprovado, `kind` divergente entre catálogo e caso, `pending` perdido na geração, cópia parcial após configuração recusada, exclusão em Git aninhado e dependência declarada como pasta. Os pareceres ficam no registro Worklab `2026-12-30-corrigir-achados-utam-piloto`.
+
+**Limites conhecidos de `changed`.** O piloto não usa estas formas. Um glob sem prefixo fixo, como `**/*.cls`, pode não acusar a exclusão do último arquivo correspondente em um Git aninhado e ignorado pelo projeto. Uma dependência escrita com `./` não é reconhecida, então declare sem esse prefixo. Uma alteração sem vínculo em um Git aninhado bloqueia `run --changed`.
+
+**Observação da edição em linha, 30/12/2026.** Foram duas execuções autorizadas, cada uma com a sua massa. A primeira na sandbox criou duas contas, uma oportunidade e um item. Nenhuma mensagem apareceu antes de editar nem nos 6 segundos após cancelar, e o cancelamento fechou o formulário sem alterar o campo. O roteiro parou antes de salvar, porque não rolou até a seção depois de recarregar. A segunda salvou uma vez. O formulário fechou cerca de 1,6 s após o clique e nenhuma mensagem apareceu em 15 s. A consulta ao registro e a tela recarregada mostraram o valor novo, e a etapa não mudou. Como o formulário também fecha ao cancelar, ele não comprova a gravação. O registrador só procurou toasts e alertas, então outra indicação na tela não seria vista. A consulta foi feita cerca de 15 s após o clique. Nas duas execuções a limpeza terminou e a consulta pelo marcador retornou zero.
+
+**Confirmação por consulta.** O passo `record` consulta um campo de um registro da massa entre salvar e recarregar, conforme escolha do responsável em 30/12/2026. O contrato exige o mesmo campo e o mesmo valor na edição, na consulta e na leitura final. O executor recusa registro fora do manifesto e valor que já estava igual antes de salvar. O relatório informa que a prova veio da consulta. Veja [cenários](docs/scenarios.md).
+
+**Cenários com massa na sandbox, 30/12/2026.** Uma execução autorizada de cada, com massa própria de duas contas, uma oportunidade e um item. As consultas pelo marcador retornaram zero depois de cada limpeza.
+
+| Cenário | Código | Resultado |
+|---|---|---|
+| `opportunityRead` | 0 | Etapa inicial e produto visíveis |
+| `opportunityDescription` | 0 | Gravação comprovada por consulta e valor lido após a recarga |
+| `opportunityDescriptionWait` | 0 | Gravação comprovada por consulta e valor lido após a recarga |
+| `opportunityStageChange` | 0 | Da etapa inicial para a seguinte. A aplicação incluiu um membro de equipe, apagado pela regra `sameAsParent` |
+
+Nos dois casos de descrição, o primeiro clique em editar foi interceptado por outro elemento, o driver registrou o erro e a execução seguiu e abriu o formulário. Um resultado por cenário não mede estabilidade.
+
+**Diagnóstico da interrupção.** O WebdriverIO 9.33.1 carrega `create-wdio`, que registra um `SIGINT` próprio e sai na hora, sem encerrar os workers. Por isso o launcher converte a interrupção em um único `SIGTERM`, que encerra as sessões, e depois elimina o que restar no grupo.
 
 **WebdriverIO 10.** Em cópia temporária, a versão 10.2.0 passou nos testes do launcher e reduziu os alertas para 25. A troca não foi feita porque falta validar em navegador real.
 

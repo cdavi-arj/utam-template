@@ -12,7 +12,7 @@ Para gerar, primeiro rode `npm run utam -- generate-plan --input contexto.json -
 
 Copie o repositório do kit para uma pasta do projeto. Execute `npm ci` nessa cópia. Crie a configuração com `npm run utam -- init --project-root ..` e ajuste `utam.project.json`, alias e catálogo para a estrutura real. O kit não instala configuração em outro repositório por conta própria.
 
-`npm run utam -- catalog` lista os sete modelos iniciais. Para simular um modelo com os bindings do exemplo, execute o comando abaixo.
+`npm run utam -- catalog` lista os oito modelos iniciais. Para simular um modelo com os bindings do exemplo, execute o comando abaixo.
 
 ~~~bash
 npm run utam -- generate --name checkVisibility --route /lightning/o/Account/list --root-selector main --content-selector h1 --pattern visibility --bindings examples/visibility-bindings.json --dry-run
@@ -27,7 +27,9 @@ Revise os passos e os seletores gerados antes de executar.
 
 ## Interpretar o impacto
 
-A base precisa existir no Git local. Em CI com histórico raso, faça checkout da revisão de referência antes de calcular o impacto. HEAD compara a árvore atual com o último commit. Para uma PR em checkout limpo use como base o commit de comparação da PR. Entram arquivos versionados, inclusive no índice, exclusões, nomes antigos e novos e arquivos novos não ignorados sob projectRoot.
+A base precisa existir no Git local. Em CI com histórico raso, faça checkout da revisão de referência antes de calcular o impacto. HEAD compara a árvore atual com o último commit. Para uma PR em checkout limpo use como base o commit de comparação da PR. Entram arquivos versionados, inclusive no índice, exclusões, nomes antigos e novos e arquivos novos não ignorados.
+
+A análise cobre projectRoot, a pasta da configuração, o kit e as entradas do catálogo, mesmo fora do projeto. `roots` mostra cada pasta e a revisão usada. Pastas de outro repositório são comparadas com o HEAD dele quando a base é HEAD. Para outra base, informe `--consumer-base` para a pasta da configuração e `--kit-base` para o kit. Também conferem como entrada os arquivos de `dependencies`, que aceita arquivo, pasta ou glob, o `runnerConfig` e o núcleo do kit. Um Page Object compilado é representado pelo fonte em `src/`. Entradas sem Git, sem commit, sem revisão informada ou ignoradas pelo Git, e caminhos de dependência que não existem, aparecem em `gaps`, com o motivo, e deixam `complete` como `false`. Nesse caso `run --changed` é bloqueado, e `--allow-unmapped` aceita a lacuna. A configuração privada ignorada pelo Git aparece só em `ignored`.
 
 O catálogo associa spec, case, fonte UTAM, componente e padrões de dependencies relativos a projectRoot. Declare explicitamente helpers, POs compartilhados, classes e metadados usados pelo cenário. Código comum do kit, configuração, fábrica e catálogo atingem toda a seleção. Confira reasons, unmapped e ignored. complete indica ausência de pendências reconhecidas pelo detector. Revise também arquivos ignorados e efeitos indiretos.
 

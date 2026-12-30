@@ -6,6 +6,7 @@ const state = JSON.parse(fs.readFileSync(file, 'utf8'));
 let result;
 if (args[0] === 'data' && args[1] === 'query') {
   const query = args[args.indexOf('--query') + 1] || '';
+  if (state.failQuery && !/FROM\s+Organization/i.test(query)) process.exit(1);
   if (/FROM\s+Organization/i.test(query)) result = { records: [{ Id: state.orgId, IsSandbox: state.sandbox }] };
   else {
     const match = query.match(/FROM\s+(\w+)\s+WHERE\s+(\w+)\s+(?:IN\s*\(|=\s*)(.+)/i);

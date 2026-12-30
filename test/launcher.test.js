@@ -6,7 +6,7 @@ const os = require('node:os');
 const http = require('node:http');
 const { promisify } = require('node:util');
 const { once } = require('node:events');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const exec = promisify(require('node:child_process').execFile);
 const root = path.resolve(__dirname, '..');
 
@@ -281,4 +281,79 @@ test('erro na configuração deixa relatório da nova execução e nunca reaprov
   assert.equal(latest().status, 'blocked');
   assert.equal(latest().failure.phase, 'preflight');
   assert.notEqual(latest().exitCode, 0);
+});
+
+// Registra os sinais que chegam ao processo principal do WDIO e deixa um neto que ignora o encerramento.
+async function interrupted(t, send, options = {}) {
+  const context = await setup(t);
+  const { put, dir, env, cfg, state, latest } = context;
+  fs.appendFileSync(path.join(dir, 'wdio.conf.js'), "\nif (process.argv[1].includes('@wdio/cli')) for (const name of ['SIGINT', 'SIGTERM'])" +
+    " process.on(name, () => require('node:fs').appendFileSync('signals', name + ' '));\n");
+  if (options.fixture) {
+    put('state.json', { ...state, counter: 0 });
+    put('utam.project.json', { ...cfg, fixtureFactory: './factory.js', allowDataWrites: true });
+    put('factory.js', "exports.create = c => ({ accountId: c.create('Account', { Name: c.run }) });");
+  }
+  const driver = 'driver-' + path.basename(dir);
+  put('specs/localCheck.smoke.spec.js', "it('[localCheck] espera', () => { require('node:child_process').spawn(process.execPath," +
+    "['-e', 'setTimeout(() => {}, 60000)', '" + driver + "'], { stdio: 'ignore' }); return new Promise(done => setTimeout(done, 25000)); }, 30000);");
+  const child = spawn(process.execPath, ['bin/utam-kit.js', 'run'], { cwd: dir, env, detached: true });
+  const alive = () => execFileSync('ps', ['-axo', 'pid,command'], { encoding: 'utf8' }).split('\n')
+    .filter(line => line.includes(path.basename(dir)));
+  t.after(() => { for (const line of alive()) try { process.kill(parseInt(line, 10), 'SIGKILL'); } catch { /* já encerrado */ } });
+  let output = '', sent = false;
+  child.stderr.resume();
+  child.stdout.on('data', data => {
+    if (sent || !(output += data).includes('cenário iniciado')) return;
+    sent = true;
+    setTimeout(() => send(child), 300);
+  });
+  const [code] = await once(child, 'close');
+  assert.deepEqual(context.read('signals').trim().split(' '), ['SIGTERM'], 'entrega única');
+  assert.deepEqual(alive(), []);
+  assert.notEqual(code, 0);
+  assert.notEqual(latest().exitCode, 0);
+  assert.ok(latest().finishedAt);
+  assert.equal(latest().coverage?.passed ?? 0, 0);
+  return { ...context, code };
+}
+
+test('Ctrl+C no grupo do terminal entrega uma única interrupção ao WDIO', async t => {
+  // O npm também repassa ao kit o sinal que o terminal já entregou.
+  const { latest, code } = await interrupted(t, child => { process.kill(-child.pid, 'SIGINT'); child.kill('SIGINT'); });
+  assert.equal(code, 130);
+  assert.equal(latest().processExitCode, 130);
+});
+
+test('sinal direto encerra os filhos e mantém a massa pendente no relatório', async t => {
+  const { latest, dir } = await interrupted(t, child => child.kill('SIGINT'), { fixture: true });
+  const manifest = path.join(dir, '.utam-state/runs/utam-' + latest().run + '.json');
+  if (fs.existsSync(manifest)) assert.equal(latest().status, 'cleanup-failed');
+  else assert.equal(latest().cleanupStatus, 'completed');
+  assert.notEqual(latest().status, 'passed');
+});
+
+test('SIGTERM direto é entregue uma vez e encerra os filhos', async t => {
+  await interrupted(t, child => child.kill('SIGTERM'));
+});
+
+test('run --changed bloqueia entrada fora do Git e rota inválida não prepara massa', async t => {
+  const { dir, put, cfg, cli, state, read, latest } = await setup(t);
+  fs.mkdirSync(path.join(dir, 'projeto'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Local', '-c', 'user.email=test@example.invalid', ...args],
+    { cwd: path.join(dir, 'projeto') });
+  put('projeto/README.md', 'base');
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base');
+  put('utam.project.json', { ...cfg, projectRoot: 'projeto' });
+  await assert.rejects(cli('run', '--changed'), /sem referência/);
+  assert.equal(latest().status, 'blocked');
+  put('state.json', { ...state, counter: 0 });
+  put('utam.project.json', { ...cfg, fixtureFactory: './factory.js', allowDataWrites: true });
+  put('factory.js', "exports.create = c => ({ accountId: c.create('Account', { Name: c.run }) });");
+  const scenario = JSON.parse(read('cases/localCheck.json'));
+  put('cases/localCheck.json', { ...scenario, route: '/lightning/app/{{config.appId}}/n/Home' });
+  await assert.rejects(cli('run'), /routeParams\.appId/);
+  assert.equal(latest().failure.phase, 'preflight');
+  assert.equal(JSON.parse(read('state.json')).counter, 0);
+  assert.equal(fs.existsSync(path.join(dir, 'worker.started')), false);
 });

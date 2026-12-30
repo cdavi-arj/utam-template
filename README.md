@@ -33,7 +33,7 @@ O gerador escreve em `src/`, `cases/`, `specs/` e no catálogo configurado. A c�
 
 ## Executar em sandbox autorizada
 
-Somente após confirmar o alvo, configure `SF_ORG_ALIAS` ou `orgAlias`, Salesforce CLI autenticado, Chrome e acesso ao driver compatível. O runner exige sandbox inclusive para leitura. Em `utam.project.json`, autorize separadamente a [massa](docs/fixtures.md) com `fixtureFactory` e `allowDataWrites`, e ações de interface com `allowUiWrites`. Ambas começam desabilitadas. Para vários apps configure também `appObserver`. As respostas do planejamento não alteram a configuração.
+Somente após confirmar o alvo, configure `SF_ORG_ALIAS` ou `orgAlias`, Salesforce CLI autenticado, Chrome e acesso ao driver compatível. O runner exige sandbox inclusive para leitura. Em `utam.project.json`, autorize separadamente a [massa](docs/fixtures.md) com `fixtureFactory` e `allowDataWrites`, e ações de interface com `allowUiWrites`. Ambas começam desabilitadas. Para vários apps configure também `appObserver` e os IDs em `routeParams`. As respostas do planejamento não alteram a configuração.
 
 ~~~bash
 npm run utam -- run --suite smoke --scenario accountHeader

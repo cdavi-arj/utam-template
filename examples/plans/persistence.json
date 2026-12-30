@@ -7,8 +7,9 @@
   ],
   "steps": [
     { "action": "set", "element": "getInput", "value": "UTAM sintético" },
+    { "action": "hidden", "element": "getSuccess" },
     { "action": "click", "element": "getSave" },
-    { "action": "visible", "element": "getSuccess" },
+    { "action": "text", "element": "getSuccess", "expected": "Registro salvo.", "confirmsSave": true },
     { "action": "reload" },
     { "action": "text", "element": "getValue", "expected": "UTAM sintético" }
   ]
