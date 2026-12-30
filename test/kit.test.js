@@ -12,7 +12,7 @@ function temp(t) {
 }
 test('geração separa smoke e regression e preserva arquivos', t => {
   const dir = temp(t);
-  for (const p of ['bin', 'lib', 'templates', 'utam.project.example.json', 'scenarios.json'])
+  for (const p of ['package.json', 'bin', 'lib', 'templates', 'utam.project.example.json', 'scenarios.json'])
     fs.cpSync(path.join(root, p), path.join(dir, p), { recursive: true });
   const cli = (...args) => spawnSync(process.execPath, [path.join(dir, 'bin/utam-kit.js'), ...args], { encoding: 'utf8' });
   assert.equal(cli('init').status, 0);
@@ -170,7 +170,7 @@ test('geração cria casos para cada app context e guarda rotas mapeadas', t => 
 });
 test('Page Object gerado com plano compila no UTAM', t => {
   const dir = temp(t);
-  for (const p of ['bin', 'lib', 'templates', 'utam.project.example.json', 'scenarios.json', 'utam.config.js'])
+  for (const p of ['package.json', 'bin', 'lib', 'templates', 'utam.project.example.json', 'scenarios.json', 'utam.config.js'])
     fs.cpSync(path.join(root, p), path.join(dir, p), { recursive: true });
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'dir');
   const plan = path.join(root, 'examples/plans/transition.json');

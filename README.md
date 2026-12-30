@@ -4,7 +4,7 @@ Kit Node para planejar, gerar e executar cenários Lightning com UTAM e Webdrive
 
 ## Primeira execução local
 
-Use Node 24 a partir de 24.22.1, npm e Git. A CI usa 24.22.1. Os testes usam diretórios temporários, links simbólicos e um servidor WebDriver em loopback. Não exigem autenticação, Chrome ou Salesforce CLI.
+Use Node 24 a partir de 24.22.1, npm e Git. Outras versões são recusadas. A CI usa 24.22.1. Os testes usam diretórios temporários, links simbólicos e um servidor WebDriver em loopback. Não exigem autenticação, Chrome ou Salesforce CLI.
 
 ~~~bash
 npm ci
@@ -42,6 +42,19 @@ npm run utam -- report --html
 ~~~
 
 `run` usa smoke por padrão. Com `run --changed --base HEAD` considera todas as suítes, salvo filtro explícito. Combine `--component`, `--scenario`, `--spec` e `--suite` para restringir o escopo. Use o código de saída de `run` na CI. Só há sucesso com todas as verificações planejadas aprovadas e limpeza concluída ou dispensada. Consulte [logs e diagnóstico](docs/live-logs.md) para acompanhar com `live --follow` e [recuperação](docs/fixtures.md) antes de repetir uma execução interrompida.
+
+## Adotar e atualizar
+
+Copie o kit para `.utam-kit` no projeto ou, com o consumidor em outro repositório, monte uma cópia executável. Veja os [três layouts](docs/adoption.md).
+
+~~~bash
+npm run utam -- assemble --consumer ../consumidor --config ../consumidor/projeto.local.json --dest /tmp/utam-consumidor
+npm run utam -- check
+npm run utam -- version
+npm run utam -- upgrade --target /caminho/projeto/.utam-kit
+~~~
+
+`check` valida os cenários sem org. `version` confere os arquivos do kit com o manifesto. `upgrade` leva os arquivos deste kit para a cópia em `--target`.
 
 ## Referências
 

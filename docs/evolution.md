@@ -10,7 +10,7 @@ Para gerar, primeiro rode `npm run utam -- generate-plan --input contexto.json -
 
 ## Uso no projeto
 
-Copie o repositório do kit para uma pasta do projeto. Execute `npm ci` nessa cópia. Crie a configuração com `npm run utam -- init --project-root ..` e ajuste `utam.project.json`, alias e catálogo para a estrutura real. O kit não instala configuração em outro repositório por conta própria.
+Escolha um dos [layouts de adoção](adoption.md). Ajuste `utam.project.json`, alias e catálogo para a estrutura real. O kit não instala configuração em outro repositório por conta própria.
 
 `npm run utam -- catalog` lista os oito modelos iniciais. Para simular um modelo com os bindings do exemplo, execute o comando abaixo.
 
@@ -23,7 +23,7 @@ Revise os passos e os seletores gerados antes de executar.
 
 `npm run utam -- changed --base HEAD` mostra cenários ligados aos arquivos modificados. `run --changed --base HEAD` executa apenas os mapeados e bloqueia arquivos Salesforce sem vínculo conhecido. O resultado da análise depende do catálogo de cenários e dos padrões de dependência configurados.
 
-`npm run utam -- selectors --strict` sinaliza heurísticas de seletores frágeis. Um aviso requer revisão humana e não prova que um seletor falhará. Relatórios podem ser consultados em JSON ou com `report --html`. O HTML escapa conteúdo do relatório.
+`npm run utam -- selectors --strict` sinaliza heurísticas de seletores frágeis. Sem `--dir`, lê `src` na pasta da configuração e em projectRoot. `directories` mostra as pastas lidas. Um aviso requer revisão humana e não prova que um seletor falhará. Relatórios podem ser consultados em JSON ou com `report --html`. O HTML escapa conteúdo do relatório.
 
 ## Interpretar o impacto
 
@@ -37,11 +37,45 @@ Sem suíte explícita, run --changed combina as suítes sem duplicar arquivos. F
 
 ## Atualização, dados e custo
 
-`version` informa a versão. Para inspecionar uma atualização, use `upgrade --target /caminho/para/outra-copia`. Leia conflitos e alterações antes de `upgrade --target ... --apply`. A atualização guarda arquivos anteriores e seu ID de rollback. `upgrade --target ... --rollback ID` restaura somente se os arquivos continuarem iguais à versão aplicada. Mantenha a origem confiável e revise a diferença antes de aplicar.
+A origem do `upgrade` é o kit onde o comando roda. O alvo, em `--target`, é a cópia que recebe os arquivos. Execute sempre no kit novo:
+
+~~~bash
+cd /caminho/kit-novo
+npm run utam -- upgrade --target /caminho/projeto/.utam-kit
+npm run utam -- upgrade --target /caminho/projeto/.utam-kit --apply
+cd /caminho/projeto/.utam-kit
+npm ci && npm run compile && npm run utam -- check
+~~~
+
+Leia `source`, `target`, conflitos e alterações antes de `--apply`. Uma origem mais antiga, ou de mesma versão com manifesto diferente, é recusada. Use `--allow-downgrade` somente após confirmar a direção. Com conflitos, `--apply` não altera nada e termina com código 1. Para resolver, leve a mudança local para um arquivo próprio do projeto, restaure o arquivo distribuído da versão instalada e repita.
+
+A versão 1.3.0 passou a distribuir `.npmrc`. Se a cópia já tinha um `.npmrc` próprio, ele aparece em `conflicts` e bloqueia a atualização inteira. Mova registro e credenciais para `~/.npmrc` do usuário ou da CI, retire o arquivo da cópia do kit e repita. Não junte credenciais ao arquivo distribuído.
+
+Depois de aplicar, o comando roda o `check` do alvo e inclui o resultado em `check`. Casos que não atendem ao contrato novo geram código 1. A atualização permanece aplicada e `id` permite o rollback. Page Object ainda não compilado aparece na lista, mas não muda o código de saída do upgrade.
+
+A atualização guarda arquivos anteriores e seu ID de rollback. `upgrade --target ... --rollback ID` restaura somente se os arquivos continuarem iguais à versão aplicada. Mantenha a origem confiável e revise a diferença antes de aplicar.
 
 `inspect` guarda cache local em `.utam-state`; use `--no-cache` para ignorá-lo. Métricas locais registram duração, resultado e, quando fornecidos pelo processo chamador, contagem de tokens. Não inferem consumo de tokens. Estado, relatórios e cache são ignorados pelo Git.
 
 A execução Salesforce continua dependente de credenciais locais, configuração, disponibilidade da org e dados de sandbox. Use a estratégia de fixture do projeto, alias explicitamente autorizado e limpeza validada. Testes locais, CI e avaliações de intake não afirmam que cenários foram executados numa org.
+
+## Conferir cenários sem org
+
+`npm run utam -- check` valida cada entrada do catálogo: contrato do case, rotas com `routeParams`, spec existente e Page Object compilado. Compile antes. Há código 1 se algum cenário for inválido. Sem configuração, só o formato das rotas é conferido. O comando não verifica massa, permissões nem a tela.
+
+## Provar a versão executada
+
+`npm run utam -- version` compara os arquivos distribuídos com `kit-manifest.json` e devolve a versão, `manifestSha256`, `files` (`ok` ou `modified`, com a lista) e `origin`, quando a cópia veio de `assemble`. O código é 1 se algum arquivo divergir. `originMatches: false` indica que o manifesto mudou depois da montagem.
+
+Em cópia montada, `version` também compara os arquivos do consumidor e `utam.project.json` com a origem. `consumerFiles` é `ok` ou `modified`, com a lista em `modifiedConsumer`, que inclui arquivos acrescentados nas pastas copiadas. Divergência também gera código 1. `origin.consumerSha256` é o SHA-256 da lista ordenada por caminho, com uma linha `hash  caminho` por arquivo. Para conferir uma `--config`, compare `shasum -a 256 arquivo` com `origin.configs`.
+
+O resultado `ok` prova só que a cópia coincide com o próprio manifesto. Para ligá-la a uma revisão, compare `manifestSha256` com o manifesto do commit no repositório do kit:
+
+~~~bash
+git show COMMIT:kit-manifest.json | shasum -a 256
+~~~
+
+Guarde a saída de `version` com o relatório da execução. Em `origin`, `clean: false` ou `consumerClean: false` indica alterações sem commit ou arquivos usados que o Git não versiona, inclusive ignorados. Valor nulo indica origem sem Git próprio.
 
 ## Limites da avaliação
 

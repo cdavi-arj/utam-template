@@ -14,8 +14,21 @@ jobs:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci
+      - run: npm run utam -- version
       - run: npm test
       - run: npm run compile
       - run: npm run release:check -- --strict
       - run: npm run evaluate
       - run: node bin/utam-kit.js selectors --strict
+      - run: npm run utam -- check
+      # Consumidor gerado dos exemplos, em pasta separada. Usa npm ci na cópia e não acessa a org.
+      - name: Montar um consumidor separado
+        run: |
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir "$consumer"
+          git archive HEAD | tar -x -C "$consumer"
+          node "$consumer/bin/utam-kit.js" generate-plan --input examples/intake.json --answers examples/intake-answers.json
+          npm run utam -- assemble --consumer "$consumer" --include cases,specs,src,scenarios.json --dest "$RUNNER_TEMP/assembled"
+          cd "$RUNNER_TEMP/assembled"
+          npm run utam -- version
+          npm run utam -- check

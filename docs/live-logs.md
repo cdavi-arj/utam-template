@@ -18,6 +18,8 @@ O runner registra início e fim de cenário, setup e limpeza quando há fábrica
 
 O log evita valores pessoais, URLs, IDs de Salesforce e credenciais. Arquivos ficam sob `.utam-state`, são locais e devem permanecer ignorados pelo Git. Mantenha a saída curta, com uma linha por etapa significativa.
 
+A saída do WebdriverIO passa por uma limpeza que reduz o HTML ao nome do elemento. Ela vale linha a linha, com dois limites. Um atributo que continua na linha seguinte é juntado por até 10 linhas. Acima disso, ou se a saída terminar com ele aberto, as linhas saem separadas e a continuação do valor aparece. O conteúdo de um elemento que se espalha por várias linhas também aparece. Não escreva HTML, `outerHTML` nem dados da tela no console de specs e Page Objects. Trate o console bruto da CI como dado sensível.
+
 ## Investigar uma falha na CI
 
 Guarde o código de saída de `run`. Os comandos de consulta devolvem o resultado da leitura. Use o mesmo ID hexadecimal para evitar confusão entre execuções simultâneas. Os ponteiros `latest.json` são links simbólicos para a última execução iniciada. O ambiente deve permitir criar esses links.
