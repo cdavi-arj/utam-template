@@ -75,6 +75,7 @@ test('check e dialog são escritas; transição e gravação recusam comparaçã
 });
 
 test('executor compara trechos, diagnostica invisível, marca o checkbox e responde ao diálogo', async t => {
+  require('./posix')(t);
   const { cfg, load } = isolated(t);
   const { execute } = load('scenario-runner');
   const events = [];
@@ -142,6 +143,7 @@ test('nativeClick recusa alvo coberto sem clique por JavaScript', async t => {
 });
 
 test('explore cria a massa, grava a árvore, fecha a sessão e limpa mesmo com falha', async t => {
+  require('./posix')(t);
   const { dir, cfg, load, state } = isolated(t);
   const { explore } = load('explore');
   fs.writeFileSync(path.join(dir, 'factory.js'), "exports.create = c => ({ accountId: c.create('Account', {Name:c.run}) });");
@@ -223,6 +225,7 @@ test('explore tolera página sem body, nós nulos, slot e shadow sintético', ()
 });
 
 test('explore repete a leitura durante o carregamento e informa a fase da falha', async t => {
+  require('./posix')(t);
   const { dir, cfg, load } = isolated(t);
   const { explore } = load('explore');
   const ready = { ready: true, lines: [], matches: [], count: 2, hosts: 0, truncated: false, busy: false };
@@ -238,6 +241,7 @@ test('explore repete a leitura durante o carregamento e informa a fase da falha'
 });
 
 test('explore lê os API names dos objetos da rota uma vez, antes do navegador', async t => {
+  require('./posix')(t);
   const { dir, cfg, load } = isolated(t);
   const { explore } = load('explore');
   const order = [], passed = [];
@@ -255,6 +259,7 @@ test('explore lê os API names dos objetos da rota uma vez, antes do navegador',
 });
 
 test('explore soma os objetos de --object e avisa quando o seletor ficou omitido', async t => {
+  require('./posix')(t);
   const { dir, cfg, load } = isolated(t);
   const { explore } = load('explore');
   const described = [];

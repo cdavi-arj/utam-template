@@ -79,7 +79,7 @@
     "test/adoption.test.js": "e27cff6ebee652cded66605e61856cb60d1d2feb04452808b71d7e3e75e588a6",
     "test/dependencias.test.js": "7306d75105bced81647524f1b00d8e1e2cbf18450c361e41f1b8e092cd4d604d",
     "test/evolution.test.js": "2c6a43f2160cba64bdd8600eed80cbe77cfec3d9fb0149e2ce63ffc7663a1dc3",
-    "test/executor.test.js": "73ea3a4f1dcc41eb0b54e531cad1e778ceaf0ddd354b75c5994bd33326e0406a",
+    "test/executor.test.js": "c772f348781f186bff8145014f9b7b70e27cf7592ef0103113229f309fa864eb",
     "test/fake-fetch.js": "37481b2fd3b3448e9452715221fc91f93bbfb269b113e3af7780dd69f13053fc",
     "test/fake-sf.js": "51d6170a890a72951e7adbf48f3b482d4eef2cf2db71d0386a226ca27770c544",
     "test/geracao.test.js": "960926740f7e78d053afa0aa591f8bfa69518f6720a4430a41c8d593d794fa03",
