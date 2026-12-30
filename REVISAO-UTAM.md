@@ -677,7 +677,7 @@ Base `8ae3b26`. A versão candidata está na árvore de trabalho, ainda sem comm
 **Piloto em `pocseguros`.** Regressão 9/9 com `fixtureScope` `run` e `scenario`, `explore`, recuperação com `run --stop-after-fixtures` e `cleanup --run`, e smoke em sessão independente. `explore --object OpportunityLineItem` entregou `lightning-output-field[data-id="Quantidade_de_Vidas__c"]` sem dados de registro. Não ficaram resíduos e nenhum log trouxe token.
 
 **Riscos e pendências não bloqueantes.**
-- Windows depende da CI, e a CI remota ainda não foi executada. Os testes com o `sf` simulado são ignorados no Windows.
+- Windows é coberto pela CI remota, que passou no Ubuntu e no Windows (PR #3). Os testes com o `sf` simulado são ignorados no Windows, então execução real contra org nessa plataforma não foi feita.
 - `org auth show-access-token` só foi exercitado com CLI simulado. O CLI local é o 2.111.7.
 - Proxy corporativo não foi testado.
 - Não havia persona restrita disponível para o piloto.
