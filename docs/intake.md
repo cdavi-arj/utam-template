@@ -71,6 +71,32 @@ Use `--answers arquivo.json` na próxima rodada. Para respostas compartilhadas, 
 
 Para uma resposta livre sobre comportamento, transforme a resposta em uma regra estruturada com sua origem. Tarefas de busca de seletores e criação de fábricas são trabalho do agente.
 
+A pergunta sobre o resultado esperado termina com `Proposta: <expected> (fonte: <source>, <authority>)` quando a regra já traz um valor. A proposta não é confirmação: registre a resposta explícita.
+
+Quando a regra informa um `pageObject` existente, `tasks` lista os métodos que os passos exigem e que ele não tem, e os bindings que faltam no modelo. Na geração, `invalid`, `persistence`, `transition` e `permission` sem `steps` nem `pattern` também viram tarefa. A conferência lê `src/<nome>.utam.json` e o módulo em `pageObjects/`; um método herdado de outro arquivo pode precisar ser declarado.
+
+Regras aceitam `component`, `pattern` com `bindings`, `fixtureGroup`, `fixtureParams` (copiados para o catálogo e o case, ver [massa](fixtures.md)) e, em `required`, `verifiedValue`. Os modelos estão em [cenários](scenarios.md).
+
+## Regenerar um plano
+
+`generate-plan` registra em `scenarios.generated.json`, ao lado do catálogo, o hash do que cada `scope` gerou. Versione esse arquivo. Depois de mudar o contexto, use `--replace --dry-run` para revisar e repita sem `--dry-run`. Um ID em uso por outro `scope` não recebe nenhuma escrita, nem a restauração de arquivo apagado. A opção só substitui IDs gerados pelo mesmo `scope` e recusa tudo se um arquivo ou a entrada do catálogo foi editado à mão. Um spec que mudou de suíte é removido e aparece em `removed`; o Page Object antigo de `src` fica. Arquivos gerados antes do registro não são adotados: remova-os você mesmo para gerar de novo.
+
+## Recuperação e impacto
+
+São roteiros de operação, não regras de intake. Não invente um `kind` para eles.
+
+Recuperação, com sandbox e escrita de massa autorizadas:
+
+1. `npm run utam -- run --scenario <id> --stop-after-fixtures` cria a massa e encerra sem abrir o navegador.
+2. `npm run utam -- report --failures` mostra a execução pendente e o comando de recuperação.
+3. `npm run utam -- cleanup --run <id>` apaga só o que o manifesto comprova. Guarde o relatório como evidência. Veja [massa](fixtures.md).
+
+Impacto, sem acesso à org:
+
+1. Em uma cópia versionada no Git, altere um arquivo declarado em `dependencies`, como o fonte de um Page Object.
+2. `npm run utam -- changed --base HEAD` deve selecionar os cenários que o declaram e excluir os demais.
+3. Confira `unmapped` e `gaps`. Com `complete` falso, a seleção não comprova o impacto.
+
 ## Limites
 
 O resultado `ready` indica contexto suficiente para o plano informado. Não comprova execução nem valida o alias na org. A verificação da sandbox continua no executor.

@@ -4,10 +4,15 @@ const args = process.argv.slice(2);
 const file = process.env.FAKE_SF_STATE;
 const state = JSON.parse(fs.readFileSync(file, 'utf8'));
 let result;
+// Each alias may have its own user or org.
+const { orgId, username } = state;
+Object.assign(state, state.aliases?.[args[args.indexOf('--target-org') + 1]]);
+if (state.calls) fs.appendFileSync(state.calls, args[args.indexOf('--target-org') + 1] + ' ' + args.slice(0, 2).join(' ') + '\n');
 if (args[0] === 'data' && args[1] === 'query') {
   const query = args[args.indexOf('--query') + 1] || '';
   if (state.failQuery && !/FROM\s+Organization/i.test(query)) process.exit(1);
   if (/FROM\s+Organization/i.test(query)) result = { records: [{ Id: state.orgId, IsSandbox: state.sandbox }] };
+  else if (/FROM PermissionSetAssignment/.test(query)) result = { records: state.assignments || [] };
   else {
     const match = query.match(/FROM\s+(\w+)\s+WHERE\s+(\w+)\s+(?:IN\s*\(|=\s*)(.+)/i);
     const ids = match ? [...match[3].matchAll(/'([^']+)'/g)].map(item => item[1]) : [];
@@ -15,34 +20,24 @@ if (args[0] === 'data' && args[1] === 'query') {
       row.attributes?.type === match[1] && ids.includes(match[2] === 'Id' ? id : row[match[2]])).map(([Id, row]) => ({ ...row, Id })) : [];
     result = { records };
   }
+} else if (args.slice(0, 3).join(' ') === 'org auth show-access-token') {
+  // state.cli: absent, as in 2.111.7, without this command; "new" as in 2.156.8; "hidden" gives no token at all.
+  if (state.cli !== 'new') process.exit(1);
+  if (args.includes('--help')) process.exit(0);
+  // As in the real command, the answer has only the token and does not say whose it is.
+  if (state.failToken) process.exit(1);
+  result = { accessToken: ['SEGREDO', args[args.indexOf('--target-org') + 1], state.orgId].join('!') };
 } else if (args[0] === 'org' && args[1] === 'display') {
-  result = { username: state.username, id: state.orgId };
+  // The simulated session belongs to the org the alias has at this moment, whatever comes next.
+  result = { username: state.username || 'simulado@example.invalid', id: state.orgId, instanceUrl: 'https://org.fake.invalid',
+    accessToken: state.cli ? "[REDACTED] Use 'sf org auth show-access-token' to view" : ['SEGREDO', args[args.indexOf('--target-org') + 1], state.orgId].join('!'),
+    ...state.session };
+  // The alias, or the login itself, starts to point elsewhere right after this answer.
+  if (state.swap?.after === 'display') {
+    const { target, orgId: other } = state.swap;
+    fs.writeFileSync(file, JSON.stringify({ ...state, orgId, username, swap: undefined, aliases: { [target]: { orgId: other } } }));
+  }
 } else if (args[0] === 'org' && args[1] === 'open') {
   result = { url: 'https://example.invalid/?sid=FAKE_NAVIGATION' };
-} else if (args[0] === 'apex' && args[1] === 'run') {
-  const code = fs.readFileSync(args[args.indexOf('--file') + 1], 'utf8');
-  const expected = code.match(/String.valueOf\(org.Id\) != '([^']+)'/)?.[1];
-  if (!state.sandbox || expected !== state.orgId) result = { compiled: true, success: false };
-  else {
-    const body = JSON.parse(Buffer.from(code.match(/base64Decode\('([^']+)'\)/)[1], 'base64').toString());
-    let out;
-    if (code.includes('Database.insert')) {
-      out = body.map(row => {
-        if (row.Name === 'FAIL') return { error: 'FIELD_CUSTOM_VALIDATION_EXCEPTION' };
-        const id = '001' + String(++state.counter).padStart(15, '0');
-        state.records[id] = { CreatedDate: '2026-01-02T00:00:00.000+0000', ...row };
-        return { id };
-      });
-    } else {
-      if (body.object === state.failDelete) process.exit(1);
-      out = [];
-      for (const id of body.ids) {
-        if (state.records[id]) { delete state.records[id]; (state.deleted ||= []).push(id); out.push({ id }); }
-        else if (state.deleted?.includes(id)) out.push({ id });
-      }
-    }
-    fs.writeFileSync(file, JSON.stringify(state));
-    result = { compiled: true, success: true, logs: state.lostResponse ? '' : 'UTAM_RESULT=' + JSON.stringify(out) };
-  }
 } else process.exit(1);
 process.stdout.write(JSON.stringify({ status: 0, result }));

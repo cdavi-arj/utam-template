@@ -39,10 +39,11 @@ O acompanhamento espera a linha completa, encerra no evento final e expira após
 | incomplete | Examine pendências e coverage.unobserved, inclusive o app que faltou. |
 | failed | Revise o passo, a categoria e a próxima ação em diagnostic. |
 | infrastructure-error | Confira a sessão, o driver, a rede e o processo do launcher. |
-| cleanup-failed | Preserve o manifesto e siga a [recuperação](fixtures.md). |
+| cleanup-pending | A execução parou antes da limpeza. Rode o comando mostrado em `recovery.command`. |
+| cleanup-failed | A limpeza rodou e falhou. Leia a causa em `failure.cleanupFailure`, preserve o manifesto e siga a [recuperação](fixtures.md). |
 
 A categoria `element-not-found` indica que um `visible` nunca encontrou o elemento. Pode ser seletor errado ou ausência real. Uma classificação de aplicação é uma hipótese. Confira primeiro o Page Object, os dados e o critério. Um processo morto antes da finalização pode deixar o relatório inicial incompleto. Verifique também os manifestos pendentes. Use títulos e mensagens técnicas sem conteúdo de campos. A filtragem de padrões conhecidos não protege texto arbitrário emitido por código personalizado. Não publique o diretório de estado bruto.
 
 ## Interromper uma execução
 
-Um Ctrl+C encerra a execução com código 130. O launcher recebe o sinal e envia ao WebdriverIO um único `SIGTERM`, porque com `SIGINT` a versão 9 sai na hora e abandona os workers. Repetições do mesmo Ctrl+C em até um segundo são ignoradas. Outro Ctrl+C depois disso encerra todos os processos à força. Em macOS e Linux o launcher também encerra workers e drivers que sobrarem. O relatório é finalizado e, se havia massa, a limpeza fica pendente. Siga a [recuperação](fixtures.md).
+Um Ctrl+C encerra a execução com código 130. O launcher recebe o sinal e envia ao WebdriverIO um único `SIGTERM`, porque com `SIGINT` a versão 9 sai na hora e abandona os workers. Repetições do mesmo Ctrl+C em até um segundo são ignoradas. Outro Ctrl+C depois disso encerra todos os processos à força. Em macOS e Linux o launcher também encerra workers e drivers que sobrarem. O relatório é finalizado e, se havia massa, o estado é `cleanup-pending`, com o comando de recuperação no relatório, no HTML e no evento final do log. Um sinal durante a conferência de carga também encerra os processos da conferência. Siga a [recuperação](fixtures.md).

@@ -79,7 +79,8 @@ test('assemble monta consumidor separado, compila, confere e registra a origem',
   assert.deepEqual(result.pendentes, { later: 'Falta massa.' });
   assert.equal(result.check.valid, true);
   const config = path.join(out, 'utam.project.json');
-  assert.equal(fs.statSync(config).mode & 0o777, 0o600);
+  // Windows has no POSIX permission bits.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(config).mode & 0o777, 0o600);
   assert.equal(read(config).orgAlias, 'fake');
   assert.equal(read(config).appObserver, './support/observer.js');
   assert.equal(read(config).allowUiWrites, false);
