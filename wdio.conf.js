@@ -8,6 +8,8 @@ const fixtures = require('./lib/fixtures');
 const report = require('./lib/report');
 const { create } = require('./lib/live-log');
 const { select } = require('./lib/selection');
+const evidence = require('./lib/evidence');
+const path = require('node:path');
 const cfg = config();
 const options = JSON.parse(process.env.UTAM_SELECTION || '{"suite":"smoke"}');
 const selection = select(cfg, options);
@@ -22,6 +24,7 @@ const sharedFixture = process.env.UTAM_FIXTURE_FILE;
 function useFixture(file) {
   if (file) process.env.UTAM_FIXTURE_FILE = file; else delete process.env.UTAM_FIXTURE_FILE;
 }
+const startedAt = new Date().toISOString();
 let live, run, failure, notes = [], cleanupSummary;
 function logger() {
   return live ||= create();
@@ -37,6 +40,7 @@ class Preparation {
         process.env.UTAM_EXECUTION_ID = crypto.randomBytes(12).toString('hex');
         report.begin(options, process.env.UTAM_EXECUTION_ID, selection.expected);
         logger().start(options);
+        logger().emit('evidence-state', { title: evidence.status(cfg) });
       }
       delete process.env.UTAM_FIXTURE_FILE;
       process.env.UTAM_ORG_ID = preflight(cfg, selection);
@@ -62,7 +66,8 @@ class Preparation {
 
 exports.config = {
   runner: 'local', specs: selection.files, maxInstances: 1,
-  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run'] } }],
+  // Evidence frames are taken at 1x: a 2x (retina) screen quadruples their size for no extra detail.
+  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run', ...(evidence.enabled(cfg) ? ['--force-device-scale-factor=1'] : [])] } }],
   services: [[Preparation, {}], [UtamWdioService, { implicitTimeout: 0,
     injectionConfigs: ['salesforce-pageobjects/ui-global-components.config.json'] }]],
   framework: 'jasmine', reporters: ['spec'], logLevel: 'error', waitforTimeout: 30000,
@@ -70,6 +75,7 @@ exports.config = {
     ...(ids.length ? { grep: '^[^\\[]*\\[(' + ids.join('|') + ')\\]' } : {}) },
   beforeTest(test) {
     takeObservedApp();
+    evidence.testStart(test.fullName || test.title);
     const id = String(test.fullName || test.title || '').match(/\[([A-Za-z][A-Za-z0-9_-]*)\]/)?.[1];
     if (groupOf.get(id)) useFixture(fixtures.dataFileFor('utam-' + process.env.UTAM_EXECUTION_ID, groupOf.get(id)));
     logger().emit('scenario-start', { title: test.fullName || test.title });
@@ -98,6 +104,14 @@ exports.config = {
       { cleanupSummary: cleanupSummary || failure?.cleanupSummary, warnings: notes });
     for (const row of result.scenarios.filter(item => item.hidden))
       logger().emit('scenario-result', { title: row.title, outcome: row.outcome });
+    if (evidence.enabled(cfg)) {
+      try {
+        const file = evidence.assemble(process.env.UTAM_EXECUTION_ID, { report: result, suite: options.suite,
+          theme: cfg.evidenceTheme, brand: cfg.evidenceBrand, startedAt,
+          identify: names => require('./lib/evidence-identity').collect(cfg, names) });
+        logger().emit('evidence-ready', { title: path.relative(cfg.root, file) });
+      } catch { logger().emit('warning', { title: 'Não foi possível montar o relatório de evidências.' }); }
+    }
     if (standalone) logger().finish(result);
     if (['failed', 'pending'].includes(cleanupStatus) || (standalone && result.exitCode && !exitCode))
       throw new Error('Execução UTAM encerrada com estado ' + result.status);

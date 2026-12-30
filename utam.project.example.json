@@ -8,6 +8,7 @@
   "runnerConfig": "./wdio.conf.js",
   "scenarioCatalog": "scenarios.json",
   "personas": {},
+  "evidenceIdentity": "full",
   "routeParams": {},
   "suites": {
     "smoke": ["specs/*.smoke.spec.js"],
