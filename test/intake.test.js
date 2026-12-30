@@ -15,6 +15,19 @@ test('resultado observado no código exige confirmação de negócio', () => {
   assert.deepEqual(ids(result), ['rules.field.expected']);
   assert.match(result.questions[0].question, /abrir registro/);
 });
+test('regra atribuída ao usuário sem fonte volta como pergunta', () => {
+  for (const source of [undefined, ' ', 'unknown']) {
+    const context = input({ rules: [rule({ authority: 'user', source })] });
+    const result = plan(context);
+    assert.equal(result.ready, false);
+    assert.deepEqual(ids(result), ['rules.field.expected']);
+    assert.match(result.questions[0].reason, /sem a frase/);
+    assert.equal(plan(context, { 'rules.field.expected': 'visible' }).ready, true);
+    context.rules[0].decisionKey = 'shared';
+    assert.deepEqual(ids(plan(context)), ['decisions.shared.expected']);
+  }
+  assert.equal(plan(input({ rules: [rule({ authority: 'user', source: 'Mensagem de 30/12: "deve aparecer"' })] })).ready, true);
+});
 test('fontes conflitantes exigem decisão mesmo com aceite', () => {
   const result = plan(input({ rules: [rule({ conflict: true })] }));
   assert.match(result.questions[0].reason, /conflitantes/);
@@ -107,6 +120,22 @@ test('rota com ID de fixture exige massa mesmo sem recordRequired', () => {
   assert.equal(result.ready, false);
   assert.deepEqual(ids(result), ['allowDataWrites']);
   assert.equal(result.tasks.length, 1);
+});
+test('apps e rotas específicas ficam ligados ao cenário', () => {
+  const context = input({ mode: 'generate', rules: [rule({ route: null,
+    appContexts: ['SalesApp', 'OpsApp'], routes: {
+      SalesApp: '/lightning/app/SalesAppId', OpsApp: '/lightning/app/OpsAppId'
+    }, pageObject: 'page', steps: [{ action: 'visible', element: 'getStatus' }] })] });
+  const result = plan(context);
+  assert.equal(result.ready, true);
+  assert.deepEqual(result.scenarios[0].effective.appContexts, ['SalesApp', 'OpsApp']);
+  assert.deepEqual(result.scenarios[0].effective.routes, {
+    SalesApp: '/lightning/app/SalesAppId', OpsApp: '/lightning/app/OpsAppId'
+  });
+});
+test('app contexts inválidos ou repetidos são rejeitados', () => {
+  assert.throws(() => plan(input({ appContexts: ['SalesApp', 'SalesApp'] })), /appContexts/);
+  assert.throws(() => plan(input({ rules: [rule({ appContexts: ['SalesApp', ' '] })] })), /appContexts/);
 });
 test('decisão compartilhada bloqueia todos os cenários e preserva contrato efetivo', () => {
   const context = input({ rules: ['one', 'two'].map(id => rule({ id, authority: 'code', decisionKey: 'shared' })) });

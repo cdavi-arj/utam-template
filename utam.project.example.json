@@ -2,10 +2,13 @@
   "projectRoot": ".",
   "orgAlias": "",
   "allowDataWrites": false,
+  "allowUiWrites": false,
+  "appObserver": null,
   "fixtureFactory": null,
   "runnerConfig": "./wdio.conf.js",
   "scenarioCatalog": "scenarios.json",
   "personas": {},
+  "routeParams": {},
   "suites": {
     "smoke": ["specs/*.smoke.spec.js"],
     "regression": ["specs/*.spec.js"]

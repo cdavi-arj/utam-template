@@ -14,7 +14,7 @@ const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'utam-kit-'));
 test('avaliações cobrem perguntas prioritárias e decisões representativas', () => {
   const result = evaluate(path.join(root, 'examples/evaluations'));
   assert.equal(result.failed, 0, JSON.stringify(result.results));
-  assert.ok(result.total >= 7);
+  assert.ok(result.total >= 8);
 });
 test('geração aceita um plano completo, suporta dry run e é idempotente', () => {
   const destination = temp();
@@ -166,4 +166,31 @@ test('upgrade adiciona arquivo novo e rollback o remove', () => {
   assert.equal(fs.readFileSync(path.join(target, 'lib/new.js'), 'utf8'), 'new');
   upgrade.rollback(target, applied.id);
   assert.equal(fs.existsSync(path.join(target, 'lib/new.js')), false);
+});
+
+test('upgrade preserva o catálogo de cenários que pertence ao projeto', () => {
+  const source = temp(), target = temp();
+  fs.mkdirSync(path.join(source, 'lib'));
+  fs.mkdirSync(path.join(target, 'lib'));
+  fs.writeFileSync(path.join(source, 'lib/kit.js'), 'novo');
+  fs.writeFileSync(path.join(target, 'lib/kit.js'), 'antigo');
+  const hash = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
+  const catalog = '[{"id":"projectScenario"}]\n';
+  fs.writeFileSync(path.join(target, 'scenarios.json'), catalog);
+  fs.writeFileSync(path.join(source, 'kit-manifest.json'), JSON.stringify({
+    version: '1.2.0', files: { 'lib/kit.js': hash('novo') }
+  }));
+  fs.writeFileSync(path.join(target, 'kit-manifest.json'), JSON.stringify({
+    version: '1.1.0', files: { 'lib/kit.js': hash('antigo'), 'scenarios.json': hash(catalog) }
+  }));
+  assert.equal(upgrade.allowed('scenarios.json'), false);
+  assert.equal(upgrade.allowed('fixtures/custom.js'), false);
+  const preview = upgrade.upgrade(source, target);
+  assert.deepEqual(preview.changes, ['lib/kit.js']);
+  assert.ok(preview.removed.includes('scenarios.json'));
+  const applied = upgrade.upgrade(source, target, true);
+  assert.equal(fs.readFileSync(path.join(target, 'scenarios.json'), 'utf8'), catalog);
+  assert.equal(fs.readFileSync(path.join(target, 'lib/kit.js'), 'utf8'), 'novo');
+  upgrade.rollback(target, applied.id);
+  assert.equal(fs.readFileSync(path.join(target, 'scenarios.json'), 'utf8'), catalog);
 });

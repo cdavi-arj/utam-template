@@ -1,8 +1,1 @@
-[
-  {
-    "id": "exampleHeader",
-    "source": "Exemplo ilustrativo",
-    "expected": "Accounts",
-    "spec": "examples/exampleHeader.spec.js"
-  }
-]
+[]
