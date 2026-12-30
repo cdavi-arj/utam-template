@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+// Evidence is on by default outside CI; these tests count browser calls, so they turn it off.
+process.env.UTAM_EVIDENCE = '0';
 const http = require('node:http');
 const { promisify } = require('node:util');
 const exec = promisify(require('node:child_process').execFile);

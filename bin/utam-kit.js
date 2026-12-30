@@ -194,7 +194,8 @@ async function main() {
     }
     if (args.includes('--stop-after-fixtures')) selection.stopAfterFixtures = true;
     process.exitCode = await require('../lib/launch').launch(selection,
-      incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined, args.includes('--allow-unmapped'));
+      incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined, args.includes('--allow-unmapped'),
+      { evidence: args.includes('--no-evidence') ? false : args.includes('--evidence') ? true : undefined });
   } else if (command === 'cleanup') {
     const { pendingManifests } = require('../lib/report');
     const id = String(option('run', '')).replace(/^utam-/, '');
@@ -221,7 +222,7 @@ async function main() {
   }
 }
 function showHelp() {
-  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
+  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

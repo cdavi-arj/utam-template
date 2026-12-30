@@ -26,7 +26,8 @@ async function setup(t, target) {
     HOME: dir, FAKE_SF_STATE: path.join(dir, 'state.json'), UTAM_DISABLE_METRICS: '1', SF_ORG_ALIAS: 'local-test' };
   const state = { sandbox: true, orgId: '00D000000000001AAA', records: {}, username: 'simulated' };
   put('state.json', state);
-  const cfg = require('../utam.project.example.json');
+  // Explicit, so that the result does not depend on the CI variables of the machine.
+  const cfg = { ...require('../utam.project.example.json'), evidence: false };
   put('utam.project.json', cfg);
   const cli = (...args) => exec(process.execPath, ['bin/utam-kit.js', ...args], { cwd: dir, env, timeout: 20000 });
   const requests = [];
@@ -78,12 +79,19 @@ test('launcher e worker reais compartilham relatório e live usando servidor Web
   assert.equal(result.coverage.passed, 1);
   assert.ok(requests.includes('POST /session'));
   const events = read('.utam-state/live/' + result.run + '.jsonl').trim().split('\n').map(JSON.parse);
-  assert.deepEqual(events.map(event => event.type), ['run-start',
+  assert.deepEqual(events.map(event => event.type), ['run-start', 'evidence-state',
     'scenario-start', 'scenario-finish', 'run-finish']);
+  assert.match(events[1].title, /^desligadas \(ligue com --evidence/);
   assert.equal(events.at(-1).exitCode, 0);
   const summary = JSON.parse((await cli('report', '--run', result.run, '--failures')).stdout);
   assert.equal(summary.run, result.run);
   assert.deepEqual(summary.failures, []);
+  // The flags beat the configuration, all the way to the worker.
+  for (const [flag, on] of [['--evidence', true], ['--no-evidence', false]]) {
+    await cli('run', flag);
+    const id = latest().run;
+    assert.equal(read('.utam-state/live/' + id + '.jsonl').includes('evidence-ready'), on, flag);
+  }
 });
 
 test('exemplo de adoção gera, compila e seleciona em catálogo personalizado', async t => {

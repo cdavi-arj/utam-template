@@ -1,0 +1,66 @@
+# Relatório de evidências
+
+Ligado por padrão na execução local e desligado na CI (`CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `TF_BUILD`, `JENKINS_URL`, `BUILDKITE`, `CIRCLECI` ou `TEAMCITY_VERSION` preenchidas e diferentes de `0`/`false`). A ordem é: `--evidence` ou `--no-evidence`; depois `evidence` na configuração; depois a regra local/CI. O início do run informa o estado.
+
+~~~bash
+npm run utam -- run --suite smoke --no-evidence
+~~~
+
+~~~json
+{ "evidence": false }
+~~~
+
+Ao fim do run sai `.utam-state/evidence/<execução>/index.html`, com as capturas ao lado (JPEG qualidade 80 com WebDriver BiDi; senão PNG). O caminho aparece no fim da execução e em `live`. Abra o arquivo no navegador, sem rede. Para enviar, leve a pasta inteira.
+
+**Prints podem conter dados da org; revise antes de compartilhar fora do time.** O texto dos cenários não traz valores digitados, nomes de registros, IDs, URLs ou tokens; a identificação de quem executou segue `evidenceIdentity` (abaixo). `title` e `description` de uma regra do `generate-plan` são copiados para o catálogo. O objetivo vem do primeiro texto do catálogo ou do case entre `objective`, `title`, `description`, `acceptance`, `criterion` e `criterionText` (não deve conter dados reais); sem nenhum, é montado do tipo e do componente. O aceite é uma frase fixa por tipo, só com nomes de elementos e campos. `source` aparece como "Fonte". A massa aparece como contagem por objeto da execução inteira.
+
+Havendo falha, o relatório abre no primeiro cenário com falha, com o player no quadro da falha e a mensagem abaixo dele; o topo lista os links dos que falharam.
+
+O relatório tem, por cenário, o passo a passo e um player (espaço: tocar ou pausar; ←/→: quadro anterior ou próximo; 1x/2x; clique no quadro abre em tamanho real). Os prints são da área visível: tela carregada, antes (com o alvo destacado) e depois de cada ação, depois de cada conferência e no momento da falha. Falha de captura gera aviso e não muda o resultado. Cada captura aumenta o tempo do cenário, que continua sujeito ao limite do Jasmine.
+
+## Org, usuário e personas
+
+O topo traz "Onde e como rodou" (org, tipo, domínio My Domain, pod, orgId, alias, versão do kit, navegador, Node, suíte e filtro, início, fim, duração, local ou CI) e a tabela "Personas nesta execução", com filtro por persona. Cada cenário mostra a persona (`scenario.persona`, ou "sessão padrão"), usuário, username, perfil, papel, idioma, locale, fuso, permission sets e grupos, e o alerta de privilégio (System Administrator, Modify All Data, View All Data ou nome de `validationBypass`).
+
+As consultas são feitas uma vez por persona, ao montar o relatório, pela API REST com a sessão de `fixtureOrgAlias` (ou `orgAlias`); o login da persona só identifica o usuário. Valem, portanto, os dados do fim do run. O que não puder ser lido aparece como "indisponível", sem mudar o resultado. E-mail, telefone e foto não são consultados.
+
+~~~json
+{ "evidenceIdentity": "basic" }
+~~~
+
+| Valor | Conteúdo |
+|---|---|
+| `full` (padrão) | tudo o que está acima |
+| `basic` | org (sem orgId), persona, perfil e alerta de privilégio; sem nome, username, papel, idioma e permission sets; alias com `@` é omitido |
+| `none` | nenhuma consulta, sem bloco de usuário, tabela ou dados da org |
+
+Um valor desconhecido vale como `basic`. O username costuma ter formato de e-mail: use `basic` antes de compartilhar fora do time. Os prints podem mostrar o nome do usuário na tela, em qualquer um dos valores.
+
+## Tema e marca
+
+Na configuração do projeto:
+
+~~~json
+{ "evidenceTheme": "itau" }
+~~~
+
+`evidenceTheme` aceita `neutral` (padrão) ou `itau` (laranja `#EC7000`, azul-marinho `#003A70`, nome "Itaú BBA · Evidências UTAM"). Só cor e texto: o kit não traz logotipo nem fontes. Para outro cliente, `evidenceBrand` substitui o nome ou as cores do preset; cores em `#rgb` ou `#rrggbb`, valores inválidos são ignorados.
+
+~~~json
+{ "evidenceBrand": { "name": "Cliente · Evidências", "primary": "#123456", "accent": "#e05a00" } }
+~~~
+
+O botão do cabeçalho alterna claro e escuro. No primeiro acesso vale a preferência do sistema; depois, a escolha guardada no navegador. As cores de texto são ajustadas para manter contraste AA, então um tom da marca pode aparecer um pouco mais claro ou escuro. O contorno de foco e a barra de progresso usam contraste mínimo de 3:1.
+
+## Specs próprios
+
+O executor genérico registra os passos sozinho. Em um spec próprio, envolva os trechos que devem aparecer:
+
+~~~js
+const evidence = require('../lib/evidence');
+await evidence.step('Abriu o painel de ajuda', () => page.openHelp());
+~~~
+
+O rótulo é exibido como escrito: não inclua dados de registro. Com a evidência desligada, `step` apenas executa a função.
+
+Nenhum comando apaga evidências. Remova as pastas antigas de `.utam-state/evidence` quando não precisar mais delas.
