@@ -24,7 +24,7 @@ npm run utam -- progress --watch 10
 npm run utam -- progress --run "$ID"
 ~~~
 
-`progress` resume em poucas linhas a execução mais recente: suíte e filtro, estado, cenários iniciados e esperados, aprovados, falhos, tempo decorrido, estimativa de término (média por cenário), cenário atual, última ação, até 8 concluídos (✓ aprovado, ✗ falhou, … pendente), avisos e o caminho do relatório de evidências. `--watch [segundos]` (padrão 30) limpa a tela e repete até Ctrl+C, passando sozinho para a execução nova. Com `--run`, fica na execução informada. O total esperado vem da seleção; com `--changed`, aparece depois de calculado o impacto. Sem total, o resumo mostra quantos cenários há na própria execução ("1 cenário nesta execução").
+`progress` resume em poucas linhas a execução mais recente: suíte e filtro, estado, cenários iniciados e esperados, aprovados, falhos, pendentes, sem resultado e não iniciados, tempo decorrido, estimativa de término, cenário atual, última ação, até 8 concluídos (✓ aprovado, ✗ falhou, … pendente), os que falharam, a massa, avisos e o caminho do relatório de evidências. `--watch [segundos]` (padrão 30) limpa a tela e repete até Ctrl+C, passando sozinho para a execução nova. Com `--run`, fica na execução informada. O total esperado vem da seleção; com `--changed`, aparece depois de calculado o impacto. A estimativa cobre só os cenários, sem a limpeza nem as evidências: usa a duração média mais o intervalo entre eles, e some durante a limpeza. Uma execução que termina antes dos cenários mostra o motivo. Se o processo morreu, o estado é "interrompida", e não "rodando". Sem total, o resumo mostra quantos cenários há na própria execução ("1 cenário nesta execução").
 
 O runner registra início e fim de cenário, setup e limpeza quando há fábrica configurada. Um cenário com `hidden` fica como aguardando controle e recebe o resultado final quando a execução termina. O executor genérico também registra navegação, tela e ações sem gravar valores dos campos. Specs personalizados podem emitir eventos por app/contexto com `require('../lib/live-log').create()`.
 
@@ -45,21 +45,25 @@ npm run utam -- monitor --since 2h --stall 300
 
 Quando um cenário falha, uma faixa vermelha mostra o cenário, o último passo e a mensagem sanitizada, até a execução acabar.
 
-A primeira linha, sempre visível, soma a **sessão**: execuções iniciadas desde a meia-noite local (ou desde `--since HH:MM`, `2h`, `30m`), cenários ✓/✗, taxa, duração média por cenário e a última falha. Assim, quem roda um cenário por execução continua vendo o avanço.
+A mensagem longa ocupa até três linhas. Uma falha dispensada só volta se o cenário falhar de novo em outra tentativa.
 
-A tecla `h` troca o log pelo **histórico** da sessão, do mais recente ao mais antigo: hora, cenários, resultado, duração e limpeza. "instável" marca a execução com um cenário que falhou e depois passou na sessão.
+Em terminal baixo, as linhas secundárias (histórico, últimos, evidências) saem primeiro; estado, falha e recuperação da massa ficam.
 
-Durante um cenário aparecem id, tipo, app, o passo `N/M` (M vem de `cases/<id>.json`; sem o arquivo, só N), a ação em linguagem simples e o tempo no cenário e no passo.
+A primeira linha soma a **sessão**: execuções ativas desde a meia-noite local (ou desde `--since HH:MM`, `2h`, `30m`; uma hora que ainda não chegou é a de ontem), cenários ✓/✗, taxa, duração média por cenário e a última falha. Assim, quem roda um cenário por execução continua vendo o avanço.
 
-Sem evento novo por mais de `--stall` segundos (padrão 120), uma faixa amarela avisa possível travamento. O `run-start` grava o PID do launcher: se o processo não existir mais e o log não tiver o evento final, aparece "processo encerrado sem fechar o log" e, havendo massa criada, o `c` é liberado.
+A tecla `h` troca o log pelo **histórico** da sessão, do mais recente ao mais antigo: hora, resultado, duração, contagem, limpeza e até três cenários, com prioridade para os que falharam. "instável" marca a execução com um cenário que falhou e depois passou na sessão.
+
+Durante um cenário aparecem id, tipo, app, o passo `N/M` (M vem de `cases/<id>.json`; sem o arquivo, só N), a ação em andamento em linguagem simples e o tempo no cenário e no passo.
+
+Sem evento novo por mais de `--stall` segundos (padrão 120), uma faixa amarela avisa possível travamento. Cada evento grava o PID de quem o escreveu. Se o launcher não existir mais, mas o runner continuar vivo, o estado é "rodando sem o launcher" e o `c` segue recusado. Se todos os eventos tiverem PID, nenhum desses processos existir e o log não tiver o evento final, aparece "processo encerrado sem fechar o log" e, havendo massa criada, o `c` é liberado. Logs de versões até a 1.8.0 só têm o PID do launcher: com ele morto, o estado do runner é desconhecido, o `c` fica recusado e a tela pede para conferir antes de limpar. Um log sem evento final e sem processo que se possa conferir, parado há mais de 1 hora, aparece como "provavelmente interrompida (sem atividade há X)"; isso só muda a exibição e não libera o `c`.
 
 | Tecla | Ação |
 |---|---|
-| d | Dispensa a faixa de falha. |
+| d | Dispensa a faixa de falha. Aparece no rodapé quando há faixa. |
 | e | Abre o relatório de evidências, quando já gerado. |
 | h | Alterna entre o log e o histórico da sessão. |
 | f | Mostra no log só o cenário com falha; de novo, remove o filtro. |
-| c | Com limpeza pendente ou falha, ou com o launcher morto e massa criada, pede confirmação (y/N) e roda `cleanup --run <id>`. |
+| c | Com limpeza pendente ou falha, ou com todos os processos do log mortos e massa criada, pede confirmação (y/N) e roda `cleanup --run <id>`. |
 | q, Ctrl+C | Sai do monitor. A execução observada continua. |
 
 A linha da massa mostra criando, criada, em uso, limpando, limpa ou falha, conforme os eventos. Se a execução terminar com `cleanup-pending` ou `cleanup-failed`, traz o comando de recuperação. Ao sair durante um cleanup iniciado pelo monitor, o processo espera o fim dele. Logs sem PID (de versões anteriores) e um PID já reutilizado pelo sistema continuam aparecendo como rodando, com o `c` indisponível. Nesses casos, confirme que ela parou e rode o `cleanup` pelo terminal.
@@ -113,8 +117,12 @@ Um Ctrl+C encerra a execução com código 130. O launcher recebe o sinal e envi
 
 ## Criação da massa
 
-Com uma fábrica de massa, a preparação emite `fixture-progress` a cada conjunto criado (no máximo a cada 2 segundos, sempre no início e no fim): `X de N conjuntos · R registros criados`. O `monitor` mostra o andamento na linha da massa, e o aviso de travamento não dispara enquanto ela avança.
+Com uma fábrica de massa, a preparação emite `fixture-progress` a cada lote de registros e a cada conjunto criado (no máximo a cada 2 segundos, sempre no início e no fim): `X de N conjuntos · R registros criados`. O `monitor` mostra o andamento na linha da massa, e o aviso de travamento não dispara enquanto ela avança.
+
+## Limpeza
+
+A limpeza ao fim da execução, e a compensação de uma preparação que falhou, emitem `cleanup-start`, `cleanup-progress` (`X de N registros excluídos`) e `cleanup-finish`, com a causa quando falha. A montagem das evidências começa com `evidence-start`.
 
 ## Limpeza manual
 
-`npm run utam -- cleanup --run <id>` escreve no log ao vivo da própria execução (`cleanup-start`, `cleanup-progress` a cada lote, no máximo a cada 2 segundos, e `cleanup-finish`). O `monitor` mostra o andamento na linha da massa e, ao fim, a execução com a limpeza concluída.
+`npm run utam -- cleanup --run <id>` escreve no log ao vivo da própria execução (`cleanup-start`, `cleanup-progress` a cada lote, no máximo a cada 2 segundos, e `cleanup-finish`). O `monitor` mostra o andamento na linha da massa e, ao fim, a execução com a limpeza concluída. Se o processo da limpeza morrer ou falhar, a linha volta a trazer o comando de recuperação.

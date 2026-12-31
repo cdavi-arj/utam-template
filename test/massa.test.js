@@ -86,7 +86,8 @@ test('escopo, grupo e parâmetros separam a massa num único manifesto', t => {
   fs.copyFileSync(path.join(root, 'fixtures/example.js'), path.join(dir, 'factory.js'));
   const creating = [];
   const made = fixtures.start(cfg, {}, fixtures.groups(cfg, [{ id: 'a' }, { id: 'b' }]), step => creating.push(step));
-  assert.deepEqual(creating, [{ done: 0, total: 2, records: 0 }, { done: 1, total: 2, records: 1 }, { done: 2, total: 2, records: 2 }]);
+  assert.deepEqual(creating, [{ done: 0, total: 2, records: 0 }, { done: 0, total: 2, records: 1 },
+    { done: 1, total: 2, records: 1 }, { done: 1, total: 2, records: 2 }, { done: 2, total: 2, records: 2 }]);
   assert.equal(Object.keys(made.files).length, 2);
   const industries = Object.values(made.files).map(file => state().records[read(file).accountId].Industry);
   assert.deepEqual(industries, ['Banking', undefined]);
@@ -105,7 +106,10 @@ test('falha no segundo grupo compensa a massa do primeiro', t => {
   put('factory.js', "let kept; exports.create = c => { if (kept) { try { kept.create('Account', { Name: c.run }); } catch (e) { throw new Error('bloqueado: ' + e.message); } }" +
     "kept = c; return { id: c.create('Account', { Name: c.run }) }; };");
   const sets = fixtures.groups({ ...cfg, fixtureScope: 'scenario' }, [{ id: 'a' }, { id: 'b' }]);
-  assert.throws(() => fixtures.start(cfg, {}, sets), error => /já terminou/.test(error.message) && error.compensated && error.cleanupSummary[0].deleted === 1);
+  const told = [];
+  const compensation = { start: () => told.push('start'), progress: step => told.push(step.remaining), finish: (...result) => told.push(...result) };
+  assert.throws(() => fixtures.start(cfg, {}, sets, undefined, compensation), error => /já terminou/.test(error.message) && error.compensated && error.cleanupSummary[0].deleted === 1);
+  assert.deepEqual(told, ['start', 1, 0, 'completed', 'Account: 1 encontrados, 1 excluídos, 0 preservados']);
   assert.deepEqual(state().records, {});
 });
 

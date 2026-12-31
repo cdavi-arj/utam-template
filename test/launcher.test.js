@@ -201,8 +201,8 @@ test('live mostra o resultado final de um oculto sem controle', async t => {
     "steps: [{ action: 'hidden', element: 'getContent' }] }); });");
   await assert.rejects(cli('run'), error => {
     assert.match(error.stdout, /aguardando controle/);
-    assert.match(error.stdout, /resultado final pending/);
-    assert.doesNotMatch(error.stdout, /cenário passed/);
+    assert.match(error.stdout, /resultado final pendente/);
+    assert.doesNotMatch(error.stdout, /cenário passou/);
     return true;
   });
   assert.equal(latest().status, 'incomplete');
@@ -413,7 +413,7 @@ test('run recusa o que o kit não carrega antes de sf, massa e navegador', async
       { cwd: dir, env: { ...env, ...extra }, timeout: 20000 }), error => {
       assert.match(error.stderr, message);
       assert.match(error.stderr, /assemble \(docs\/adoption\.md, layout 2\)/);
-      assert.match(error.stdout, /limpeza not-started/);
+      assert.match(error.stdout, /limpeza não iniciada/);
       return true;
     });
     assert.equal(latest().status, 'blocked');
