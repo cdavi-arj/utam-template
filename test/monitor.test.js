@@ -313,3 +313,38 @@ test('run-start grava o pid do launcher', t => {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   assert.equal(create({ dir, runId: one, writeLine: () => {} }).start({}).pid, process.pid);
 });
+
+test('cleanup --run depois da execução aparece na massa, com o progresso', t => {
+  const { put, start, output } = setup(t, { columns: 100, rows: 30 });
+  put(one, [...pending, [10, 'cleanup-start', { title: 'cleanup --run' }],
+    [11, 'cleanup-progress', { title: '50 de 420 registros excluídos · agora Account', count: 50, total: 420 }]]);
+  start();
+  assert.match(output.screen(), /massa: limpando · 50 de 420 registros excluídos · agora Account \(cleanup --run\)/);
+  assert.doesNotMatch(output.screen(), /massa: cleanup-pending/);
+  assert.match(output.screen(), /limpando massa: 50 de 420/);
+});
+test('cleanup --run concluído marca a massa como limpa', t => {
+  const { put, start, output } = setup(t);
+  put(one, [...pending, [10, 'cleanup-start'], [12, 'cleanup-finish', { cleanupStatus: 'completed', title: 'Account: 2 encontrados, 2 excluídos, 0 preservados' }]]);
+  start();
+  assert.match(output.screen(), /massa: limpa \(cleanup --run\)/);
+  assert.match(output.screen(), /limpeza completed pelo cleanup --run\)/);
+});
+test('a criação da massa mostra o andamento por conjunto', t => {
+  const { put, start, output } = setup(t);
+  put(one, [[0, 'run-start', { suite: 'regression', total: 210 }], [1, 'fixture-setup-start'],
+    [5, 'fixture-progress', { title: '120 de 210 conjuntos · 480 registros criados', count: 120, total: 210 }]]);
+  start();
+  assert.match(output.screen(), /massa: criando · 120 de 210 conjuntos · 480 registros criados/);
+  assert.match(output.screen(), /criando massa: 120 de 210/);
+});
+test('o progresso da massa vai ao log no início, no fim e no máximo a cada 2 s', () => {
+  const events = [];
+  let clock = 0;
+  const progress = require('../lib/live-log').fixtureProgress({ emit: (type, details) => events.push(details.title) }, () => clock);
+  progress({ done: 0, total: 3, records: 0 });
+  clock = 1000; progress({ done: 1, total: 3, records: 4 });
+  clock = 2500; progress({ done: 2, total: 3, records: 8 });
+  clock = 2600; progress({ done: 3, total: 3, records: 12 });
+  assert.deepEqual(events, ['0 de 3 conjuntos · 0 registros criados', '2 de 3 conjuntos · 8 registros criados', '3 de 3 conjuntos · 12 registros criados']);
+});

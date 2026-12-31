@@ -49,7 +49,7 @@ class Preparation {
       for (const note of notes) logger().emit('warning', { title: note.message });
       phase = 'setup';
       if (cfg.fixtureFactory) logger().emit('fixture-setup-start');
-      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected));
+      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected), require('./lib/live-log').fixtureProgress(logger()));
       if (run) useFixture(run.dataFile);
       if (run) logger().emit('fixtures-ready');
     } catch (error) {
@@ -68,7 +68,7 @@ class Preparation {
 exports.config = {
   runner: 'local', specs: selection.files, maxInstances: 1,
   // Evidence frames are taken at 1x: a 2x (retina) screen quadruples their size for no extra detail.
-  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run', ...(evidence.enabled(cfg) ? ['--force-device-scale-factor=1'] : [])] } }],
+  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run', ...require('./lib/browser-profile').args(), ...(evidence.enabled(cfg) ? ['--force-device-scale-factor=1'] : [])] } }],
   services: [[Preparation, {}], [UtamWdioService, { implicitTimeout: 0,
     injectionConfigs: ['salesforce-pageobjects/ui-global-components.config.json'] }]],
   framework: 'jasmine', reporters: ['spec'], logLevel: 'error', waitforTimeout: 30000,

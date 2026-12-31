@@ -228,7 +228,28 @@ async function main() {
       throw new Error((id ? 'Manifesto não encontrado para essa execução.' : 'Informe --run id.') +
         (pending.length ? ' Pendentes: ' + pending.join(', ') : ' Não há manifestos pendentes.'));
     }
-    console.log(('Limpeza concluída. ' + describeCleanup(cleanup(config(), 'utam-' + id))).trim());
+    // The cleanup writes to the run's live log, so that the monitor and live show it.
+    const log = require('../lib/live-log').create({ runId: id, writeLine: () => {} });
+    log.emit('cleanup-start', { title: 'cleanup --run' });
+    let last = 0;
+    const progress = ({ total, remaining, object }) => {
+      const now = Date.now();
+      if (remaining && remaining !== total && now - last < 2000) return;
+      last = now;
+      const title = (total - remaining) + ' de ' + total + ' registros excluídos' + (remaining && object ? ' · agora ' + object : '');
+      log.emit('cleanup-progress', { title, count: total - remaining, total });
+      console.log('Limpeza: ' + title);
+    };
+    let summary;
+    try { summary = cleanup(config(), 'utam-' + id, progress); }
+    catch (error) {
+      log.emit('cleanup-finish', { cleanupStatus: 'failed', title: describeCleanup(error.cleanupSummary) || error.message });
+      throw error;
+    }
+    log.emit('cleanup-finish', { cleanupStatus: 'completed', title: describeCleanup(summary) });
+    console.log(('Limpeza concluída. ' + describeCleanup(summary)).trim());
+  } else if (command === 'prune') {
+    process.exitCode = await require('../lib/prune').command(args);
   } else if (command === 'report') {
     const reports = require('../lib/report');
     const report = reports.read(option('run'));
@@ -255,7 +276,7 @@ async function main() {
   }
 }
 function showHelp() {
-  console.log('(sem comando) ou menu (menu numerado, só em terminal) | explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--monitor | --log | --monitor-window] [--open-report] [--ask (pergunta de novo)] [--yes | --no-input (nunca pergunta)] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | progress [--run id] [--watch [segundos]] | monitor [--run id] [--interval ms] [--since HH:MM|2h|30m] [--stall segundos] (tela ao vivo; teclas q d e h f c) | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
+  console.log('(sem comando) ou menu (menu numerado, só em terminal) | explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | prune [--keep n] [--older-than 7d] [--no-keep-per-scenario] [--evidence] [--logs] [--reports] [--dry-run] [--yes] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--monitor | --log | --monitor-window] [--open-report] [--ask (pergunta de novo)] [--yes | --no-input (nunca pergunta)] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | progress [--run id] [--watch [segundos]] | monitor [--run id] [--interval ms] [--since HH:MM|2h|30m] [--stall segundos] (tela ao vivo; teclas q d e h f c) | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

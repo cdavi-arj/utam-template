@@ -2,6 +2,22 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
+## [1.6.0]
+
+### Adicionado
+- Comando `prune`, para remover evidências antigas e, se pedido, logs e relatórios. Também no menu.
+- `prune` mantém a evidência mais recente de cada cenário (`--no-keep-per-scenario` desliga).
+- A criação da massa escreve o andamento no log ao vivo: o `monitor` mostra "massa: criando · X de N conjuntos · R registros criados" (no início, no fim e no máximo a cada 2 s).
+- `cleanup --run` escreve no log ao vivo da execução: o `monitor` e o `live` mostram "limpando · X de N registros excluídos" e, ao fim, a massa como limpa e o cabeçalho com "limpeza completed pelo cleanup --run".
+
+### Corrigido
+
+- Cada execução usa um perfil do Chrome próprio em `.utam-state/tmp`, removido ao final, inclusive depois de Ctrl+C. Antes, o ChromeDriver deixava um perfil temporário na pasta do sistema a cada sessão encerrada à força (cerca de 35 MB cada). Perfis de execuções mortas são removidos na execução seguinte.
+
+> Ao atualizar: os perfis antigos (`org.chromium.Chromium.scoped_dir.*` na pasta temporária do sistema) não são apagados pelo kit; remova os antigos manualmente, se ocuparem espaço.
+- Retenção automática opcional no fim do `run`, com a chave `stateRetention`. Desligada por padrão.
+- Aviso no início do `run` com menos de 1 GB livre no disco ou `.utam-state` acima de 500 MB.
+
 ## [1.5.0] - 2026-12-30
 
 ### Adicionado
