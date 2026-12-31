@@ -3,7 +3,7 @@
 Kit Node que transforma critérios de aceite em cenários UTAM para Lightning, executa em sandbox e entrega evidências.
 
 [![CI](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml/badge.svg)](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml)
-![versão 1.6.0](https://img.shields.io/badge/vers%C3%A3o-1.6.0-blue)
+![versão 1.7.0](https://img.shields.io/badge/vers%C3%A3o-1.7.0-blue)
 ![Node >=24.22.1 <25](https://img.shields.io/badge/Node-%3E%3D24.22.1%20%3C25-339933)
 ![UTAM 4.0.8](https://img.shields.io/badge/UTAM-4.0.8-00a1e0)
 
@@ -102,7 +102,7 @@ Detalhes em [docs/adoption.md](docs/adoption.md).
 
 ## Versão e atualização
 
-Versão atual: 1.6.0. Mudanças em [CHANGELOG.md](CHANGELOG.md). Para atualizar, use o [prompt de atualização](docs/instalacao.md#b-atualizar-a-versão).
+Versão atual: 1.7.0. Mudanças em [CHANGELOG.md](CHANGELOG.md). Para atualizar, use o [prompt de atualização](docs/instalacao.md#b-atualizar-a-versão).
 
 Política SemVer:
 - Maior: quebra configuração, case ou spec.
