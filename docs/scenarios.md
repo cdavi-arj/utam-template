@@ -63,6 +63,14 @@ Para permissão, indique `persona` no plano e configure `personas` em `utam.proj
 
 O cenário abre a tela com o alias da persona e a massa continua com `fixtureOrgAlias`. Todos precisam ser da mesma sandbox. Mantenha uma persona por arquivo de spec, para que cada uma tenha seu próprio navegador.
 
+Sem login próprio da persona, use o **Login As** do administrador da sessão padrão:
+
+~~~json
+{ "personas": { "especialista": { "username": "teste.seguros@example.invalid", "loginAs": true } } }
+~~~
+
+A tela abre pelo Login As do `orgAlias` e o runner confere, pela própria tela, que o usuário atual é o da persona antes de seguir. A massa continua com a sessão padrão. Requisitos: o usuário da sessão padrão pode entrar como outros usuários, e a persona existe e está ativa. Cada entrada fica no histórico da org (Setup Audit Trail) em nome do administrador. Se a org recusar as requisições da persona, por exemplo pelas faixas de IP de login do perfil dela, a tela avisa que a sessão terminou e o cenário falha com essa explicação: rode de uma rede permitida ou use um usuário de teste com um perfil sem essa restrição.
+
 Antes de executar cenários `invalid`, `required`, `permission` ou com persona, o kit consulta as permissões do usuário da sessão. Ele avisa, sem bloquear, quando há perfil System Administrator ou a permissão Modify All Data. Liste em `validationBypass` os nomes de perfis, permission sets ou grupos que ignoram validações no seu projeto, como `["PowerUser"]`. Se a consulta falhar, o aviso diz que o perfil não foi conferido. Permissões personalizadas não são examinadas.
 
 Priorize regras distintas e registre a origem. Um cenário observado com falha ou pendência não conta como aprovado.

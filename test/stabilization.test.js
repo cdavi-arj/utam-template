@@ -310,6 +310,27 @@ test('limpeza por pai sintético percorre filhos e preserva outras contas', t =>
   assert.deepEqual(Object.keys(state().records), [other]);
 });
 
+test('persona com loginAs usa a sessão padrão, exige usuário ativo e abre a tela pelo Login As', t => {
+  const { cfg, save, state, load } = isolated(t);
+  const salesforce = load('salesforce'), { checkScenario } = load('access');
+  cfg.fixtureFactory = null;
+  const personas = { especialista: { username: 'teste.seguros@example.invalid', loginAs: true }, inativa: { username: 'saiu@example.invalid', loginAs: true } };
+  save({ ...state(), sandbox: true, username: 'admin@example.invalid', records: {
+    '005000000000001AAA': { attributes: { type: 'User' }, Username: 'teste.seguros@example.invalid', IsActive: true },
+    '005000000000002AAA': { attributes: { type: 'User' }, Username: 'saiu@example.invalid', IsActive: false } } });
+  const session = salesforce.sessionFor({ ...cfg, personas }, { persona: 'especialista' });
+  assert.equal(session.orgAlias, cfg.orgAlias);
+  assert.deepEqual(session.loginAs, { persona: 'especialista', username: 'teste.seguros@example.invalid' });
+  // The default session is the admin: with Login As that is expected, not a mismatch.
+  checkScenario({ ...cfg, personas }, { persona: 'especialista' });
+  assert.throws(() => checkScenario({ ...cfg, personas }, { persona: 'inativa' }), /inexistente ou inativo/);
+  assert.equal(salesforce.userIdOf(cfg.orgAlias, 'teste.seguros@example.invalid'), '005000000000001AAA');
+  assert.match(salesforce.loginAsUrl(cfg.orgAlias, '00D000000000001AAA', '005000000000001AAA', '/lightning/o/Opportunity/home'), /^https:/);
+  assert.throws(() => salesforce.loginAsUrl(cfg.orgAlias, '00D000000000001AAA', '005000000000001AAA', 'https://x'), /Rota/);
+  assert.throws(() => salesforce.loginAsUrl(cfg.orgAlias, '00D000000000001AAA', "005' OR 1=1", '/lightning/o/Opportunity/home'), /usuário válido/);
+  assert.throws(() => salesforce.userIdOf(cfg.orgAlias, "x' OR Username != '"), /username/);
+});
+
 test('controle bloqueia ambiente, persona e escrita da UI antes da execução', t => {
   const { cfg, save, state, load } = isolated(t);
   const { preflight, checkScenario } = load('access');

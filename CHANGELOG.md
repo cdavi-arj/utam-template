@@ -2,6 +2,11 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
+## [1.8.0]
+
+### Adicionado
+- Persona com `"loginAs": true`: a tela abre pelo Login As do administrador da sessão padrão, sem login próprio da persona. O runner confere pela tela que o usuário atual é o da persona e falha com explicação quando a org recusa a sessão dela (faixas de IP de login do perfil, políticas de sessão).
+
 ## [1.7.0] - 2026-12-31
 
 ### Adicionado
