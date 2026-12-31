@@ -2,7 +2,7 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
-## [1.6.0]
+## [1.6.0] - 2026-12-31
 
 ### Adicionado
 - Comando `prune`, para remover evidências antigas e, se pedido, logs e relatórios. Também no menu.
