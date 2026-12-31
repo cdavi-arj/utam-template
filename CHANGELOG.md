@@ -7,6 +7,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O
 ### Adicionado
 - Comando `prune`, para remover evidências antigas e, se pedido, logs e relatórios. Também no menu.
 - `prune` mantém a evidência mais recente de cada cenário (`--no-keep-per-scenario` desliga).
+- A criação da massa escreve o andamento no log ao vivo: o `monitor` mostra "massa: criando · X de N conjuntos · R registros criados" (no início, no fim e no máximo a cada 2 s).
 - `cleanup --run` escreve no log ao vivo da execução: o `monitor` e o `live` mostram "limpando · X de N registros excluídos" e, ao fim, a massa como limpa e o cabeçalho com "limpeza completed pelo cleanup --run".
 
 ### Corrigido

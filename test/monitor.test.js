@@ -330,3 +330,21 @@ test('cleanup --run concluído marca a massa como limpa', t => {
   assert.match(output.screen(), /massa: limpa \(cleanup --run\)/);
   assert.match(output.screen(), /limpeza completed pelo cleanup --run\)/);
 });
+test('a criação da massa mostra o andamento por conjunto', t => {
+  const { put, start, output } = setup(t);
+  put(one, [[0, 'run-start', { suite: 'regression', total: 210 }], [1, 'fixture-setup-start'],
+    [5, 'fixture-progress', { title: '120 de 210 conjuntos · 480 registros criados', count: 120, total: 210 }]]);
+  start();
+  assert.match(output.screen(), /massa: criando · 120 de 210 conjuntos · 480 registros criados/);
+  assert.match(output.screen(), /criando massa: 120 de 210/);
+});
+test('o progresso da massa vai ao log no início, no fim e no máximo a cada 2 s', () => {
+  const events = [];
+  let clock = 0;
+  const progress = require('../lib/live-log').fixtureProgress({ emit: (type, details) => events.push(details.title) }, () => clock);
+  progress({ done: 0, total: 3, records: 0 });
+  clock = 1000; progress({ done: 1, total: 3, records: 4 });
+  clock = 2500; progress({ done: 2, total: 3, records: 8 });
+  clock = 2600; progress({ done: 3, total: 3, records: 12 });
+  assert.deepEqual(events, ['0 de 3 conjuntos · 0 registros criados', '2 de 3 conjuntos · 8 registros criados', '3 de 3 conjuntos · 12 registros criados']);
+});

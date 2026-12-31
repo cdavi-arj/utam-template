@@ -84,7 +84,9 @@ test('escopo, grupo e parâmetros separam a massa num único manifesto', t => {
   assert.throws(() => keys({}, [{ id: 'a', fixtureParams: { industry: 'Retail' } }]), /divergente/);
 
   fs.copyFileSync(path.join(root, 'fixtures/example.js'), path.join(dir, 'factory.js'));
-  const made = fixtures.start(cfg, {}, fixtures.groups(cfg, [{ id: 'a' }, { id: 'b' }]));
+  const creating = [];
+  const made = fixtures.start(cfg, {}, fixtures.groups(cfg, [{ id: 'a' }, { id: 'b' }]), step => creating.push(step));
+  assert.deepEqual(creating, [{ done: 0, total: 2, records: 0 }, { done: 1, total: 2, records: 1 }, { done: 2, total: 2, records: 2 }]);
   assert.equal(Object.keys(made.files).length, 2);
   const industries = Object.values(made.files).map(file => state().records[read(file).accountId].Industry);
   assert.deepEqual(industries, ['Banking', undefined]);

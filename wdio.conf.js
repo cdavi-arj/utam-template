@@ -49,7 +49,7 @@ class Preparation {
       for (const note of notes) logger().emit('warning', { title: note.message });
       phase = 'setup';
       if (cfg.fixtureFactory) logger().emit('fixture-setup-start');
-      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected));
+      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected), require('./lib/live-log').fixtureProgress(logger()));
       if (run) useFixture(run.dataFile);
       if (run) logger().emit('fixtures-ready');
     } catch (error) {

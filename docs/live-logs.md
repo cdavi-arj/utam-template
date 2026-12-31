@@ -111,6 +111,10 @@ A categoria `element-not-found` indica que um `visible` nunca encontrou o elemen
 
 Um Ctrl+C encerra a execução com código 130. O launcher recebe o sinal e envia ao WebdriverIO um único `SIGTERM`, porque com `SIGINT` a versão 9 sai na hora e abandona os workers. Repetições do mesmo Ctrl+C em até um segundo são ignoradas. Outro Ctrl+C depois disso encerra todos os processos à força. Em macOS e Linux o launcher também encerra workers e drivers que sobrarem. O relatório é finalizado e, se havia massa, o estado é `cleanup-pending`, com o comando de recuperação no relatório, no HTML e no evento final do log. Um sinal durante a conferência de carga também encerra os processos da conferência. Siga a [recuperação](fixtures.md).
 
+## Criação da massa
+
+Com uma fábrica de massa, a preparação emite `fixture-progress` a cada conjunto criado (no máximo a cada 2 segundos, sempre no início e no fim): `X de N conjuntos · R registros criados`. O `monitor` mostra o andamento na linha da massa, e o aviso de travamento não dispara enquanto ela avança.
+
 ## Limpeza manual
 
 `npm run utam -- cleanup --run <id>` escreve no log ao vivo da própria execução (`cleanup-start`, `cleanup-progress` a cada lote, no máximo a cada 2 segundos, e `cleanup-finish`). O `monitor` mostra o andamento na linha da massa e, ao fim, a execução com a limpeza concluída.
