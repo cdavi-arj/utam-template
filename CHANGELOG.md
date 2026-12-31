@@ -2,7 +2,7 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
-## [Não lançado]
+## [1.9.0] - 2026-12-31
 
 ### Alterado
 - `monitor` e `progress`: enquanto a massa é criada, a linha de cenários diz "aguardando a massa · N previstos" em vez de "0 iniciados de N", e a última ação mostra a contagem de conjuntos. A primeira linha do monitor passa de "sessão desde" para "histórico desde", deixando claro que soma todas as execuções do período.
