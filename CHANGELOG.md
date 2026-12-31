@@ -2,7 +2,7 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
-## [1.7.0]
+## [1.7.0] - 2026-12-31
 
 ### Adicionado
 - `fixtureFactory` no catálogo ou no case: o cenário usa outra fábrica de massa, num grupo próprio, no mesmo manifesto e na mesma limpeza. Antes era preciso trocar a fábrica na configuração local para rodar esses cenários.
