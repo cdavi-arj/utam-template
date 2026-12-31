@@ -1,61 +1,123 @@
 # Template UTAM para Salesforce
 
-Kit Node para planejar, gerar e executar cenários Lightning com UTAM e WebdriverIO. O catálogo liga o critério aos arquivos do cenário, à seleção por impacto e à cobertura por app.
+Kit Node que transforma critérios de aceite em cenários UTAM para Lightning, executa em sandbox e entrega evidências.
 
-## Primeira execução local
+[![CI](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml/badge.svg)](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml)
+![versão 1.5.0](https://img.shields.io/badge/vers%C3%A3o-1.5.0-blue)
+![Node >=24.22.1 <25](https://img.shields.io/badge/Node-%3E%3D24.22.1%20%3C25-339933)
+![UTAM 4.0.8](https://img.shields.io/badge/UTAM-4.0.8-00a1e0)
 
-Use Node 24 a partir de 24.22.1, npm e Git. Outras versões são recusadas. A CI usa 24.22.1. Os testes usam diretórios temporários, links simbólicos e um servidor WebDriver em loopback. Não exigem autenticação, Chrome ou Salesforce CLI.
+## Para quem é
+
+Times Salesforce que querem testes de interface ligados ao aceite, com massa controlada e evidência revisável.
+
+## Principais recursos
+
+- Massa sintética, com limpeza e recuperação.
+- Guarda de sandbox e de org. Escrita desligada por padrão.
+- Cenários a partir do aceite, com contrato (`plan`, `generate-plan`).
+- Seleção por impacto (`changed`, `run --changed`).
+- Descoberta de seletores (`explore`).
+- Evidências em HTML com prints e player.
+- Acompanhamento com `live`, `progress` e `monitor`.
+
+## Início rápido
+
+**Com um agente:** cole o [prompt de instalação](docs/instalacao.md#a-instalar-no-projeto) no Claude Code ou no Codex, dentro do seu projeto.
+
+**Manual:** com Node 24, npm, Git e a tag escolhida, na raiz do projeto Salesforce:
+
+~~~bash
+git clone --depth 1 --branch vX.Y.Z https://github.com/cdavi-arj/utam-template.git /tmp/utam-kit-src
+mkdir .utam-kit && git -C /tmp/utam-kit-src archive HEAD | tar -x -C .utam-kit
+npm ci --prefix .utam-kit
+npm --prefix .utam-kit run utam -- init --project-root ..
+~~~
+
+No terminal, `npm run utam` sem comando abre um menu com as ferramentas mais usadas e mostra o comando de cada uma. O `run` pergunta como acompanhar, se gera evidências e se abre o relatório. Agentes, CI e pipes não veem perguntas. Veja [Perguntas do run](docs/live-logs.md#perguntas-do-run).
+
+Depois, use o [prompt de adoção](PROMPT.md) para criar os cenários. Os comandos abaixo rodam dentro de `.utam-kit`, como `npm run utam -- <comando>`.
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `menu` (ou sem comando) | Menu numerado, em terminal. |
+| `init [--project-root ..]` | Cria `utam.project.json`. |
+| `inspect [--component]` | Localiza fontes, specs e configurações do projeto. |
+| `plan --input` | Aponta as perguntas e decisões pendentes. |
+| `generate-plan --input [--dry-run]` | Gera os cenários de um plano. |
+| `generate --name --route ...` | Gera um cenário direto. |
+| `catalog` | Lista os modelos de cenário. |
+| `explore --route` | Descobre seletores numa rota da sandbox. |
+| `evaluate` | Roda as avaliações locais do planejador. |
+| `selectors [--strict]` | Aponta seletores frágeis. |
+| `check` | Valida os cenários, sem org. |
+| `changed [--base]` | Mostra os cenários afetados. |
+| `run [--suite] [--scenario] [--changed]` | Executa na sandbox. |
+| `cleanup --run` | Limpa a massa de uma execução pendente. |
+| `report [--failures] [--html]` | Mostra o resultado. |
+| `live [--follow]` | Mostra o log. |
+| `progress [--watch]` | Resume o andamento. |
+| `monitor` | Tela única com progresso, log, falha e massa. |
+| `metrics` | Resume as métricas locais. |
+| `assemble --consumer --dest` | Monta uma cópia para um consumidor separado. |
+| `version` | Confere os arquivos do kit com o manifesto. |
+| `upgrade --target [--apply \| --rollback id]` | Simula, aplica ou reverte uma atualização. |
+
+Opções completas: `npm run utam -- help`. Antes do `run`, compile com `npm run compile`.
+
+## Layouts
+
+1. Kit em `.utam-kit` dentro do projeto: descobre, gera e executa.
+2. Consumidor em repositório separado, com `assemble`: executa na cópia montada.
+3. Configuração externa (`UTAM_PROJECT_CONFIG`): só descoberta e impacto.
+
+Detalhes em [docs/adoption.md](docs/adoption.md).
+
+## Segurança e dados
+
+- Só sandbox, inclusive para leitura.
+- `allowDataWrites` e `allowUiWrites` começam desligadas.
+- Nenhuma credencial no repositório. A autenticação é a do Salesforce CLI.
+- `utam.project.json` e `.utam-state` ficam fora do Git.
+- Prints e relatórios são locais. Podem conter dados da org; revise antes de compartilhar.
+- Veja [SECURITY.md](SECURITY.md).
+
+## Documentação
+
+| Documento | Assunto |
+|---|---|
+| [Instalação e atualização](docs/instalacao.md) | Prompts e passo a passo |
+| [Adoção](docs/adoption.md) | Layouts e migração |
+| [Perguntas e respostas](docs/intake.md) | Planejamento |
+| [Cenários](docs/scenarios.md) | Modelos, contrato e seletores |
+| [Massa](docs/fixtures.md) | Fábrica, limpeza e recuperação |
+| [Evidências](docs/evidencias.md) | Relatório, personas e tema |
+| [Logs](docs/live-logs.md) | `live`, `progress` e `monitor` |
+| [Evolução](docs/evolution.md) | Impacto, CI e publicação |
+| [Tokens](docs/token-policy.md) | Política de scripts e tokens |
+| [Skill](.agents/skills/utam-workflow/SKILL.md) e [agente](.codex/agents/utam-specialist.toml) | Uso por agentes |
+
+## Versão e atualização
+
+Versão atual: 1.5.0. Mudanças em [CHANGELOG.md](CHANGELOG.md). Para atualizar, use o [prompt de atualização](docs/instalacao.md#b-atualizar-a-versão).
+
+Política SemVer:
+- Maior: quebra configuração, case ou spec.
+- Menor: recurso novo compatível.
+- Correção (patch): só corrige.
+
+## Como contribuir
+
+Abra uma branch e um PR. Antes, rode:
 
 ~~~bash
 npm ci
-npm run utam -- init
-npm run utam -- inspect --no-cache
-npm run utam -- plan --input examples/intake.json --questions-only
-npm run utam -- generate-plan --input examples/intake.json --answers examples/intake-answers.json --dry-run
 npm test
 npm run compile
 npm run evaluate
 npm run utam -- selectors --strict
-npm run release:check
+npm run release:manifest
+npm run release:check -- --strict
 ~~~
-
-Execute `init` uma vez na cópia do kit. Se já houver configuração, preserve-a. Em uma pasta como `.utam-kit` na raiz do projeto, use `init --project-root ..`. O exemplo usa respostas fictícias e seletores ilustrativos. Revise os arquivos do dry-run, adapte as regras e repita sem `--dry-run` para gravar. Compile novamente após alterar um Page Object. Consulte [perguntas e respostas](docs/intake.md) e [adoção](docs/adoption.md).
-
-## Gerar e selecionar
-
-~~~bash
-npm run utam -- generate --name accountHeader --suite smoke --component account --route /lightning/o/Account/list --root-selector main --content-selector h1 --kind text --expected Accounts
-npm run compile
-npm run utam -- changed --base HEAD
-~~~
-
-O gerador escreve em `src/`, `cases/`, `specs/` e no catálogo configurado. A cópia nova começa com `scenarios.json` vazio. O catálogo ilustrativo fica em `examples/scenarios.json`. Por padrão, `smoke` seleciona `specs/*.smoke.spec.js` e `regression` inclui todos os `specs/*.spec.js`. A geração usa regression por padrão. Veja os [sete modelos](docs/scenarios.md) e as [regras de impacto](docs/evolution.md).
-
-## Executar em sandbox autorizada
-
-Somente após confirmar o alvo, configure `SF_ORG_ALIAS` ou `orgAlias`, Salesforce CLI autenticado, Chrome e acesso ao driver compatível. O runner exige sandbox inclusive para leitura. Em `utam.project.json`, autorize separadamente a [massa](docs/fixtures.md) com `fixtureFactory` e `allowDataWrites`, e ações de interface com `allowUiWrites`. Ambas começam desabilitadas. Para vários apps configure também `appObserver` e os IDs em `routeParams`. As respostas do planejamento não alteram a configuração.
-
-~~~bash
-npm run utam -- run --suite smoke --scenario accountHeader
-npm run utam -- report --failures
-npm run utam -- report --html
-~~~
-
-`run` usa smoke por padrão. Com `run --changed --base HEAD` considera todas as suítes, salvo filtro explícito. Combine `--component`, `--scenario`, `--spec` e `--suite` para restringir o escopo. Use o código de saída de `run` na CI. Só há sucesso com todas as verificações planejadas aprovadas e limpeza concluída ou dispensada. Fora da CI, o run gera um HTML com prints e player; `--no-evidence` desliga e `--evidence` liga na CI ([evidências](docs/evidencias.md)). Consulte [logs e diagnóstico](docs/live-logs.md) para acompanhar com `monitor` (tela única), `live --follow` ou `progress --watch` e [recuperação](docs/fixtures.md) antes de repetir uma execução interrompida.
-
-## Adotar e atualizar
-
-Copie o kit para `.utam-kit` no projeto ou, com o consumidor em outro repositório, monte uma cópia executável. Veja os [três layouts](docs/adoption.md).
-
-~~~bash
-npm run utam -- assemble --consumer ../consumidor --config ../consumidor/projeto.local.json --dest /tmp/utam-consumidor
-npm run utam -- check
-npm run utam -- version
-npm run utam -- upgrade --target /caminho/projeto/.utam-kit
-~~~
-
-`check` valida os cenários sem org. `version` confere os arquivos do kit com o manifesto. `upgrade` leva os arquivos deste kit para a cópia em `--target`.
-
-## Referências
-
-[Prompt de adoção](PROMPT.md) · [Skill UTAM](.agents/skills/utam-workflow/SKILL.md) · [Agente](.codex/agents/utam-specialist.toml) · [Evolução, CI e atualização](docs/evolution.md) · [Política de tokens](docs/token-policy.md). Use `npm run utam -- help` para consultar a CLI.

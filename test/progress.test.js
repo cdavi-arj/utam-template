@@ -49,7 +49,7 @@ test('resumo encerrado mostra status, evidências e recuperação de cleanup-pen
     [15, 'run-finish', { status: 'cleanup-pending', exitCode: 130, cleanupStatus: 'pending' }]]);
   const view = render({ dir, now: 90000 });
   assert.match(view, /encerrada \(cleanup-pending, código 130, limpeza pending\)/);
-  assert.match(view, /1 iniciados · 1 passaram · 0 falharam · 15s$/m);
+  assert.match(view, /1 cenário nesta execução · 1 passaram · 0 falharam · 15s$/m);
   assert.match(view, new RegExp('cleanup --run ' + one));
   assert.match(view, /evidências: \.utam-state\/evidence\/x\/index\.html/);
   assert.doesNotMatch(view, /atual:|faltam/);

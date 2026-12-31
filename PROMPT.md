@@ -47,3 +47,5 @@ Use sandbox identificada inclusive para leitura. Confirme separadamente allowDat
 ## Entrega
 
 Resuma arquivos alterados, cenários por app/persona, comandos e resultados, evidências, bloqueios, lacunas e riscos. Diferencie checks determinísticos de comportamento observado na org. Não declare cenário aprovado sem evidência e não publique, implante ou faça operação irreversível sem autorização explícita.
+
+Para instalar ou atualizar o kit, use os prompts de [docs/instalacao.md](docs/instalacao.md). Este prompt trata só da adoção de cenários.
