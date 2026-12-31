@@ -41,7 +41,7 @@ npm run utam -- report --failures
 npm run utam -- report --html
 ~~~
 
-`run` usa smoke por padrão. Com `run --changed --base HEAD` considera todas as suítes, salvo filtro explícito. Combine `--component`, `--scenario`, `--spec` e `--suite` para restringir o escopo. Use o código de saída de `run` na CI. Só há sucesso com todas as verificações planejadas aprovadas e limpeza concluída ou dispensada. Fora da CI, o run gera um HTML com prints e player; `--no-evidence` desliga e `--evidence` liga na CI ([evidências](docs/evidencias.md)). Consulte [logs e diagnóstico](docs/live-logs.md) para acompanhar com `live --follow` e [recuperação](docs/fixtures.md) antes de repetir uma execução interrompida.
+`run` usa smoke por padrão. Com `run --changed --base HEAD` considera todas as suítes, salvo filtro explícito. Combine `--component`, `--scenario`, `--spec` e `--suite` para restringir o escopo. Use o código de saída de `run` na CI. Só há sucesso com todas as verificações planejadas aprovadas e limpeza concluída ou dispensada. Fora da CI, o run gera um HTML com prints e player; `--no-evidence` desliga e `--evidence` liga na CI ([evidências](docs/evidencias.md)). Consulte [logs e diagnóstico](docs/live-logs.md) para acompanhar com `live --follow` ou `progress --watch` e [recuperação](docs/fixtures.md) antes de repetir uma execução interrompida.
 
 ## Adotar e atualizar
 
