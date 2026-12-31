@@ -1,0 +1,218 @@
+const assert = require('node:assert/strict');
+const { EventEmitter } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const { publish } = require('../lib/run-state');
+const { monitor } = require('../lib/monitor');
+
+const one = 'a'.repeat(24), two = 'b'.repeat(24);
+const title = 'suite [ruim] caso';
+const failing = [[0, 'run-start', { suite: 'smoke', total: 2 }], [1, 'fixture-setup-start'], [2, 'fixtures-ready'],
+  [3, 'scenario-start', { title: 'suite [ok] caso' }], [4, 'scenario-finish', { title: 'suite [ok] caso', outcome: 'passed' }],
+  [5, 'scenario-start', { title }], [6, 'screen-step', { scenario: 'ruim', action: 'click salvar' }],
+  [7, 'scenario-finish', { title, outcome: 'failed' }]];
+const pending = [...failing, [9, 'run-finish', { status: 'cleanup-pending', exitCode: 130, cleanupStatus: 'pending' }]];
+
+class Terminal extends EventEmitter {
+  constructor(tty = true, columns = 100, rows = 30) {
+    super();
+    Object.assign(this, { isTTY: tty, columns, rows, text: '', raw: false });
+  }
+  write(chunk) { this.text += chunk; return true; }
+  setRawMode(value) { this.raw = value; }
+  setEncoding() {}
+  resume() {}
+  pause() {}
+  // The last frame, without the control codes.
+  screen() { return this.text.slice(this.text.lastIndexOf('\x1b[H')).replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '').replace(/\r/g, ''); }
+}
+function child() {
+  const fake = new EventEmitter();
+  fake.stdout = new EventEmitter();
+  fake.stderr = new EventEmitter();
+  return fake;
+}
+function setup(t, { tty = true, columns, rows, ...options } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-monitor-'));
+  const output = new Terminal(tty, columns, rows), input = new Terminal(tty), signals = new EventEmitter();
+  const spawned = [];
+  const put = (run, events) => {
+    publish(dir, { run, status: 'running' }, true);
+    fs.writeFileSync(path.join(dir, run + '.jsonl'), events.map(([second, type, details]) =>
+      JSON.stringify({ at: new Date(second * 1000).toISOString(), type, ...details }) + '\n').join(''));
+  };
+  let view;
+  const start = () => view = monitor({ dir, reportsDir: dir + '/reports', evidenceDir: dir + '/evidence', interval: 60000,
+    input, output, signals, env: {}, platform: 'linux', bin: '/kit/bin.js', now: () => 10000,
+    spawn: (command, args, settings) => { const process = child(); spawned.push({ command, args, settings, process }); return process; },
+    ...options });
+  t.after(() => { view?.stop(); view?.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const press = key => input.emit('data', key);
+  return { dir, put, start, press, input, output, signals, spawned };
+}
+
+test('tela com cabeçalho, log colorido e rodapé, dentro da altura e da largura', t => {
+  const { put, start, output, input } = setup(t, { columns: 60, rows: 20 });
+  put(one, failing.slice(0, 6));
+  start();
+  assert.ok(output.text.startsWith('\x1b[?1049h\x1b[?25l'));
+  assert.equal(input.raw, true);
+  const screen = output.screen().split('\n');
+  assert.equal(screen.length, 20);
+  assert.ok(screen.every(line => line.length <= 60));
+  assert.match(output.screen(), /suíte smoke\nrodando/);
+  assert.match(output.screen(), /2 iniciados de 2/);
+  assert.match(output.screen(), /massa: em uso/);
+  assert.match(screen.at(-1), /q sair/);
+  assert.match(output.text, /\x1b\[32m✓ /);
+  output.rows = 8;
+  output.emit('resize');
+  assert.equal(output.screen().split('\n').length, 8);
+});
+
+test('NO_COLOR não pinta e sem TTY sai texto simples, sem teclas', t => {
+  const plain = setup(t, { env: { NO_COLOR: '1' } });
+  plain.put(one, failing);
+  plain.start();
+  assert.doesNotMatch(plain.output.text, /\x1b\[[0-9;]*m/);
+  const piped = setup(t, { tty: false });
+  piped.put(one, failing);
+  const view = piped.start();
+  assert.doesNotMatch(piped.output.text, /\x1b|q sair/);
+  assert.match(piped.output.text, /✗ FALHA/);
+  const before = piped.output.text.length;
+  view.tick();
+  assert.ok(piped.output.text.length > before);
+  assert.equal(piped.input.listenerCount('data'), 0);
+});
+
+test('sem execução aguarda e depois segue as execuções sucessivas', t => {
+  const { put, start, output } = setup(t);
+  const view = start();
+  assert.match(output.screen(), /aguardando execução/);
+  put(one, failing);
+  view.tick();
+  assert.match(output.screen(), new RegExp(one));
+  put(two, [[20, 'run-start', { suite: 'regression' }]]);
+  view.tick();
+  assert.match(output.screen(), new RegExp(two));
+  assert.doesNotMatch(output.screen(), new RegExp(one + '|FALHA'));
+});
+
+test('faixa de falha com passo e mensagem, filtro e dispensa', t => {
+  const { dir, put, start, press, output } = setup(t);
+  put(one, failing);
+  fs.mkdirSync(dir + '/reports');
+  fs.writeFileSync(dir + '/reports/' + one + '.jsonl',
+    JSON.stringify({ title, error: 'Passo 1 (click): \x1b]0;x\x07 não achou 006000000000001AAA' }) + '\n');
+  start();
+  assert.match(output.screen(), /✗ FALHA · suite \[ruim\] caso\s*\n\s*passo: click salvar\s*\n\s*Passo 1 \(click\)/);
+  assert.match(output.text, /\x1b\[1;97;41m/);
+  assert.doesNotMatch(output.text, /006000000000001AAA|\x07/);
+  press('f');
+  const log = output.screen().split('── log')[1];
+  assert.match(log, /click salvar/);
+  assert.doesNotMatch(log, /\[ok\]|massa sintética/);
+  press('f');
+  assert.match(output.screen().split('── log')[1], /\[ok\]/);
+  press('d');
+  assert.doesNotMatch(output.screen(), /✗ FALHA/);
+  put(one, pending);
+  assert.doesNotMatch(output.screen(), /✗ FALHA/);
+});
+
+test('evidências só abrem depois de geradas, com o caminho como argumento', t => {
+  const { dir, put, start, press, output, spawned } = setup(t);
+  put(one, failing);
+  const view = start();
+  press('e');
+  assert.match(output.screen(), /evidência ainda não gerada/);
+  assert.equal(spawned.length, 0);
+  fs.mkdirSync(dir + '/evidence/' + one, { recursive: true });
+  fs.writeFileSync(dir + '/evidence/' + one + '/index.html', 'x');
+  put(one, [...failing, [8, 'evidence-ready', { title: '/outro; rm -rf x' }]]);
+  view.tick();
+  press('e');
+  assert.equal(spawned[0].command, 'xdg-open');
+  assert.deepEqual(spawned[0].args, [path.join(dir + '/evidence', one, 'index.html')]);
+  assert.equal(spawned[0].settings.shell, undefined);
+});
+
+test('estados da massa seguem os eventos', t => {
+  const { put, start, output } = setup(t, { columns: 160 });
+  const view = start();
+  const expect = (events, pattern) => { put(one, [[0, 'run-start', {}], ...events]); view.tick(); assert.match(output.screen(), pattern); };
+  expect([], /massa: nenhuma até agora/);
+  expect([[1, 'fixture-setup-start']], /massa: criando/);
+  expect([[1, 'fixtures-ready']], /massa: criada/);
+  expect([[1, 'fixtures-ready'], [2, 'cleanup-start']], /massa: limpando/);
+  expect([[2, 'cleanup-finish', { cleanupStatus: 'completed' }]], /massa: limpa/);
+  expect([[2, 'cleanup-finish', { cleanupStatus: 'failed' }]], /massa: limpeza falhou/);
+  expect([[3, 'run-finish', { cleanupStatus: 'failed', exitCode: 1 }]], new RegExp('cleanup-failed · recupere com npm run utam -- cleanup --run ' + one));
+});
+
+test('c é recusado enquanto roda; encerrada, só y confirma e roda o próprio bin', t => {
+  const { put, start, press, output, spawned } = setup(t, { columns: 160 });
+  put(one, failing);
+  const view = start();
+  press('c');
+  press('y');
+  assert.match(output.screen(), /recusado/);
+  assert.equal(spawned.length, 0);
+  put(one, pending);
+  view.tick();
+  press('c');
+  assert.match(output.screen(), /\(y\/N\)/);
+  press('\r');
+  press('c');
+  press('\x1b[A');
+  press('n');
+  assert.equal(spawned.length, 0);
+  press('c');
+  press('y');
+  assert.equal(spawned[0].command, process.execPath);
+  assert.deepEqual(spawned[0].args, ['/kit/bin.js', 'cleanup', '--run', one]);
+  assert.equal(spawned[0].settings.shell, undefined);
+  press('c');
+  assert.equal(spawned.length, 1);
+  spawned[0].process.stdout.emit('data', 'Limpeza concluída. Account: 1 encontrados, 1 excluídos, 0 preservados\n');
+  spawned[0].process.emit('close', 0);
+  assert.match(output.screen(), /cleanup concluído: Limpeza concluída\. Account/);
+  assert.match(output.screen(), /massa: limpa/);
+  press('c');
+  assert.match(output.screen(), /não há limpeza pendente/);
+});
+
+test('sair durante o cleanup restaura a tela e espera o resultado', async t => {
+  const { put, start, press, output, spawned, input } = setup(t);
+  put(one, pending);
+  const view = start();
+  press('c');
+  press('y');
+  press('q');
+  assert.equal(input.raw, false);
+  assert.match(output.text, /\x1b\[\?1049laguardando o fim do cleanup/);
+  spawned[0].process.emit('close', 1);
+  assert.equal(await view.done, 1);
+  assert.match(output.text, /cleanup falhou \(código 1\)\n$/);
+});
+
+test('q, sinais e erro restauram o terminal e removem os ouvintes', async t => {
+  for (const [act, code] of [[({ press }) => press('q'), 0], [({ press }) => press('\x03'), 0],
+    [({ signals }) => signals.emit('SIGINT'), 130], [({ signals }) => signals.emit('SIGTERM'), 143]]) {
+    const context = setup(t);
+    const view = context.start();
+    act(context);
+    assert.equal(await view.done, code);
+    assert.ok(context.output.text.endsWith('\x1b[?25h\x1b[?1049l'));
+    assert.equal(context.input.raw, false);
+    assert.equal(context.signals.listenerCount('SIGINT') + context.input.listenerCount('data'), 0);
+  }
+  const broken = setup(t, { now: () => { throw new Error('quebrou'); } });
+  broken.put(one, failing);
+  await assert.rejects(broken.start().done, /quebrou/);
+  assert.ok(broken.output.text.endsWith('\x1b[?1049l'));
+  assert.equal(broken.input.raw, false);
+});

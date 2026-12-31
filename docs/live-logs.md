@@ -32,6 +32,28 @@ O log evita valores pessoais, URLs, IDs de Salesforce e credenciais. Arquivos fi
 
 A saída do WebdriverIO passa por uma limpeza que reduz o HTML ao nome do elemento. Ela vale linha a linha, com dois limites. Um atributo que continua na linha seguinte é juntado por até 10 linhas. Acima disso, ou se a saída terminar com ele aberto, as linhas saem separadas e a continuação do valor aparece. O conteúdo de um elemento que se espalha por várias linhas também aparece. Não escreva HTML, `outerHTML` nem dados da tela no console de specs e Page Objects. Trate o console bruto da CI como dado sensível.
 
+## Monitor
+
+~~~bash
+npm run utam -- monitor
+npm run utam -- monitor --interval 500
+npm run utam -- monitor --run "$ID"
+~~~
+
+`monitor` ocupa a tela do terminal e a redesenha a cada `--interval` milissegundos (padrão 1000, de 100 a 60000). No topo fica o resumo do `progress` e a linha da massa. Embaixo, o fim do log, na altura que sobrar. Sem `--run`, passa sozinho para cada execução nova. A tela anterior volta ao sair, inclusive em erro, Ctrl+C e `SIGTERM`. `NO_COLOR` desliga as cores. Sem TTY, sai texto simples a cada intervalo, sem teclas.
+
+Quando um cenário falha, uma faixa vermelha mostra o cenário, o último passo e a mensagem sanitizada, até a execução acabar.
+
+| Tecla | Ação |
+|---|---|
+| d | Dispensa a faixa de falha. |
+| e | Abre o relatório de evidências, quando já gerado. |
+| f | Mostra no log só o cenário com falha; de novo, remove o filtro. |
+| c | Com a execução encerrada e limpeza pendente ou falha, pede confirmação (y/N) e roda `cleanup --run <id>`. |
+| q, Ctrl+C | Sai do monitor. A execução observada continua. |
+
+A linha da massa mostra criando, criada, em uso, limpando, limpa ou falha, conforme os eventos. Se a execução terminar com `cleanup-pending` ou `cleanup-failed`, traz o comando de recuperação. Ao sair durante um cleanup iniciado pelo monitor, o processo espera o fim dele. Uma execução cujo processo morreu sem o evento final continua aparecendo como rodando, e o `c` fica indisponível. Nesse caso, confirme que ela parou e rode o `cleanup` pelo terminal.
+
 ## Investigar uma falha na CI
 
 Guarde o código de saída de `run`. Os comandos de consulta devolvem o resultado da leitura. Use o mesmo ID hexadecimal para evitar confusão entre execuções simultâneas. Os ponteiros `latest.json` são links simbólicos para a última execução iniciada. O ambiente deve permitir criar esses links.
