@@ -7,6 +7,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O
 ### Adicionado
 - Comando `prune`, para remover evidências antigas e, se pedido, logs e relatórios. Também no menu.
 - `prune` mantém a evidência mais recente de cada cenário (`--no-keep-per-scenario` desliga).
+- `cleanup --run` escreve no log ao vivo da execução: o `monitor` e o `live` mostram "limpando · X de N registros excluídos" e, ao fim, a massa como limpa e o cabeçalho com "limpeza completed pelo cleanup --run".
 
 ### Corrigido
 

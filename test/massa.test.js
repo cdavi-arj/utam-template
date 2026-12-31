@@ -89,7 +89,10 @@ test('escopo, grupo e parâmetros separam a massa num único manifesto', t => {
   const industries = Object.values(made.files).map(file => state().records[read(file).accountId].Industry);
   assert.deepEqual(industries, ['Banking', undefined]);
   assert.equal(fs.readdirSync(path.dirname(made.dataFile)).filter(name => /^utam-[a-f0-9]{24}\.json$/.test(name)).length, 1);
-  assert.deepEqual(fixtures.cleanup(cfg, made.run), [{ object: 'Account', found: 2, deleted: 2, preserved: 0 }]);
+  const steps = [];
+  assert.deepEqual(fixtures.cleanup(cfg, made.run, step => steps.push(step)), [{ object: 'Account', found: 2, deleted: 2, preserved: 0 }]);
+  assert.deepEqual(steps.at(0), { total: 2, remaining: 2, object: 'Account' });
+  assert.deepEqual(steps.at(-1), { total: 2, remaining: 0, object: undefined });
   assert.deepEqual(state().records, {});
   assert.deepEqual(fs.readdirSync(path.dirname(made.dataFile)), []);
 });

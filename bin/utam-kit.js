@@ -228,7 +228,26 @@ async function main() {
       throw new Error((id ? 'Manifesto não encontrado para essa execução.' : 'Informe --run id.') +
         (pending.length ? ' Pendentes: ' + pending.join(', ') : ' Não há manifestos pendentes.'));
     }
-    console.log(('Limpeza concluída. ' + describeCleanup(cleanup(config(), 'utam-' + id))).trim());
+    // The cleanup writes to the run's live log, so that the monitor and live show it.
+    const log = require('../lib/live-log').create({ runId: id, writeLine: () => {} });
+    log.emit('cleanup-start', { title: 'cleanup --run' });
+    let last = 0;
+    const progress = ({ total, remaining, object }) => {
+      const now = Date.now();
+      if (remaining && remaining !== total && now - last < 2000) return;
+      last = now;
+      const title = (total - remaining) + ' de ' + total + ' registros excluídos' + (remaining && object ? ' · agora ' + object : '');
+      log.emit('cleanup-progress', { title, count: total - remaining, total });
+      console.log('Limpeza: ' + title);
+    };
+    let summary;
+    try { summary = cleanup(config(), 'utam-' + id, progress); }
+    catch (error) {
+      log.emit('cleanup-finish', { cleanupStatus: 'failed', title: describeCleanup(error.cleanupSummary) || error.message });
+      throw error;
+    }
+    log.emit('cleanup-finish', { cleanupStatus: 'completed', title: describeCleanup(summary) });
+    console.log(('Limpeza concluída. ' + describeCleanup(summary)).trim());
   } else if (command === 'prune') {
     process.exitCode = await require('../lib/prune').command(args);
   } else if (command === 'report') {
