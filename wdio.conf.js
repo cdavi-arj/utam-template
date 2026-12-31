@@ -6,7 +6,7 @@ const { clean } = require('./lib/sanitize');
 const { takeObservedApp } = require('./lib/scenario-runner');
 const fixtures = require('./lib/fixtures');
 const report = require('./lib/report');
-const { create } = require('./lib/live-log');
+const { create, fixtureProgress, cleanupLog } = require('./lib/live-log');
 const { select } = require('./lib/selection');
 const evidence = require('./lib/evidence');
 const path = require('node:path');
@@ -49,7 +49,7 @@ class Preparation {
       for (const note of notes) logger().emit('warning', { title: note.message });
       phase = 'setup';
       if (cfg.fixtureFactory) logger().emit('fixture-setup-start');
-      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected), require('./lib/live-log').fixtureProgress(logger()));
+      run = fixtures.start(cfg, options, fixtures.groups(cfg, selection.expected), fixtureProgress(logger()), cleanupLog(logger()));
       if (run) useFixture(run.dataFile);
       if (run) logger().emit('fixtures-ready');
     } catch (error) {
@@ -89,23 +89,27 @@ exports.config = {
   onComplete(exitCode) {
     let cleanupStatus = failure?.cleanupFailure ? 'failed' : failure?.cleanupPending ? 'pending' : failure?.compensated ? 'completed' : 'not-required';
     if (run) {
-      logger().emit('cleanup-start');
+      const log = cleanupLog(logger());
+      let problem;
+      log.start();
       try {
-        cleanupSummary = fixtures.cleanup(cfg, run.run);
+        cleanupSummary = fixtures.cleanup(cfg, run.run, log.progress);
         cleanupStatus = 'completed';
       } catch (error) {
         cleanupStatus = 'failed';
+        problem = error;
         cleanupSummary = error.cleanupSummary;
         failure ||= { phase: 'cleanup', category: 'data', message: clean(error.message) };
         failure.cleanupFailure = clean(error.message);
       }
-      logger().emit('cleanup-finish', { cleanupStatus, title: fixtures.describeCleanup(cleanupSummary) });
+      log.finish(cleanupStatus, fixtures.describeCleanup(cleanupSummary), problem);
     }
     const result = report.finish(options, exitCode, selection.expected, cleanupStatus, failure,
       { cleanupSummary: cleanupSummary || failure?.cleanupSummary, warnings: notes });
     for (const row of result.scenarios.filter(item => item.hidden))
       logger().emit('scenario-result', { title: row.title, outcome: row.outcome });
     if (evidence.enabled(cfg)) {
+      logger().emit('evidence-start');
       try {
         const file = evidence.assemble(process.env.UTAM_EXECUTION_ID, { report: result, suite: options.suite,
           theme: cfg.evidenceTheme, brand: cfg.evidenceBrand, startedAt,

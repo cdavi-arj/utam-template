@@ -2,6 +2,30 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
+## [Não lançado]
+
+### Alterado
+- `monitor` e `progress`: enquanto a massa é criada, a linha de cenários diz "aguardando a massa · N previstos" em vez de "0 iniciados de N", e a última ação mostra a contagem de conjuntos. A primeira linha do monitor passa de "sessão desde" para "histórico desde", deixando claro que soma todas as execuções do período.
+- `monitor` e `progress`: resultados de cenário e de limpeza em português (`passou`, `limpeza concluída`). O estado da execução mantém o código do `report`.
+- `monitor`: em terminal baixo ou estreito, as linhas secundárias saem antes do estado, da falha e da recuperação; o histórico traz o resultado antes dos cenários e lista até três; o rodapé mostra `c` e `d` só quando valem.
+
+### Adicionado
+- Limpeza ao fim da execução e compensação de uma preparação que falhou com contagem no log (`cleanup-progress`), e `evidence-start` na montagem das evidências.
+- `progress`: linha da massa, cenários que falharam e motivo de uma execução encerrada antes dos cenários.
+- Cada evento do log grava o PID de quem o escreveu.
+
+### Corrigido
+- Estimativa de término: considera o intervalo entre cenários e o tempo do cenário atual, e some na limpeza e com o processo morto.
+- Contadores: "aguardando controle", "sem resultado" e "não iniciados" aparecem à parte; uma nova tentativa substitui o resultado anterior; total zero ou menor que o iniciado não gera "2 iniciados de 1".
+- `progress` mostrava como rodando uma execução cujo processo morreu, e pedia recuperação depois de um `cleanup --run` concluído.
+- `monitor` e `progress`: em log de versão anterior, que só tem o PID do launcher, a morte dele não prova que o runner parou. O estado aparece como desconhecido e o `c` só é liberado com o evento final ou com todos os PIDs do log mortos.
+- `monitor` e `progress`: log sem evento final, sem processo que se possa conferir e parado há mais de 1 hora aparece como "provavelmente interrompida (sem atividade há X)", e não "rodando".
+- `monitor`: a primeira linha contava como pendente o cenário que aguarda controle; agora os dois aparecem à parte.
+- `monitor`: a limpeza da própria execução aparecia como `cleanup --run`; um `cleanup --run` que falhou ou morreu não aparecia; o `c` era liberado com o runner ainda ativo; o cenário atual continuava na tela durante a limpeza.
+- `monitor`: uma falha dispensada voltava no resultado final e uma nova falha do mesmo cenário não aparecia; o passo podia vir da tentativa anterior; avisos de tecla não saíam da tela; uma linha do log sem tipo derrubava a tela.
+- Histórico: execução em andamento com falha aparecia como encerrada, 100% com falhas por arredondamento, duração somava a limpeza posterior, e log só de limpeza contava como execução. `--since` com hora futura vale para ontem.
+- A criação de um conjunto grande registra cada lote, sem falso aviso de travamento. A causa de uma limpeza que falhou vai para o log.
+
 ## [1.8.0] - 2026-12-31
 
 ### Adicionado

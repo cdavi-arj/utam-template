@@ -6,7 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { publish } = require('../lib/run-state');
 const { monitor } = require('../lib/monitor');
-const { sinceTime, session, sessionLine } = require('../lib/progress');
+const { sinceTime, session, sessionLine, historyLine } = require('../lib/progress');
 const { create } = require('../lib/live-log');
 
 const one = 'a'.repeat(24), two = 'b'.repeat(24);
@@ -148,6 +148,8 @@ test('estados da massa seguem os eventos', t => {
   const expect = (events, pattern) => { put(one, [[0, 'run-start', {}], ...events]); view.tick(); assert.match(output.screen(), pattern); };
   expect([], /massa: nenhuma até agora/);
   expect([[1, 'fixture-setup-start']], /massa: criando/);
+  expect([[1, 'fixture-setup-start'], [2, 'fixture-progress', { title: '3 de 10 conjuntos · 15 registros criados' }]],
+    /massa: criando · 3 de 10 conjuntos/);
   expect([[1, 'fixtures-ready']], /massa: criada/);
   expect([[1, 'fixtures-ready'], [2, 'cleanup-start']], /massa: limpando/);
   expect([[2, 'cleanup-finish', { cleanupStatus: 'completed' }]], /massa: limpa/);
@@ -246,12 +248,12 @@ test('painel da sessão fica visível e h alterna log e histórico', t => {
   put(one, failing);
   put(two, [[20, 'run-start', {}], [21, 'scenario-start', { title: '[novo] text' }]]);
   start();
-  assert.match(output.screen(), /sessão desde .* 2 execuções · 1✓ 1✗ \(50%\)/);
+  assert.match(output.screen(), /histórico desde .* 2 execuções · 1✓ 1✗ \(50%\)/);
   assert.match(output.screen(), /1 cenário nesta execução/);
   press('h');
   const history = output.screen().split('── histórico')[1];
-  assert.match(history, /… .* novo · rodando/);
-  assert.match(history, /✗ .* ok, ruim · falhou .* limpeza sem registro/);
+  assert.match(history, /… .* rodando · .* · novo/);
+  assert.match(history, /✗ .* rodando com falhas · 10s · 1✓ 1✗ · falhas: ruim/);
   assert.match(output.text, /\x1b\[31m✗ /);
   press('h');
   assert.match(output.screen(), /── log/);
@@ -265,7 +267,7 @@ test('cenário atual com tipo, app, passo N/M e tempos', t => {
     [4, 'screen-step', { scenario: 'caso', app: 'SalesApp', action: 'click getEncerrar' }]]);
   unknown.start();
   assert.match(unknown.output.screen(), /cenário: caso · visibility · app SalesApp/);
-  assert.match(unknown.output.screen(), /passo 1: Clicou em Encerrar · no cenário 9s · no passo 6s/);
+  assert.match(unknown.output.screen(), /passo 1: Clicando em Encerrar · no cenário 9s · no passo 6s/);
   const cases = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-cases-'));
   t.after(() => fs.rmSync(cases, { recursive: true, force: true }));
   fs.writeFileSync(cases + '/caso.json', JSON.stringify({ kind: 'persistence', steps: [{}, {}, {}] }));
@@ -274,7 +276,7 @@ test('cenário atual com tipo, app, passo N/M e tempos', t => {
     [4, 'screen-step', { scenario: 'caso', app: 'SalesApp', action: 'record Case.Status' }]]);
   known.start();
   assert.match(known.output.screen(), /cenário: caso · persistence · app SalesApp/);
-  assert.match(known.output.screen(), /passo 1\/3: Conferiu no banco Case · Status/);
+  assert.match(known.output.screen(), /passo 1\/3: Conferindo no banco Case · Status/);
 });
 
 test('sem eventos além de --stall avisa; no limite ou encerrada não avisa', t => {
@@ -294,7 +296,7 @@ test('sem eventos além de --stall avisa; no limite ou encerrada não avisa', t 
 test('launcher morto sem fechar o log libera c, com confirmação', t => {
   let running = true;
   const { put, start, press, output, spawned } = setup(t, { columns: 160, isAlive: pid => { assert.equal(pid, 4242); return running; } });
-  put(one, [[0, 'run-start', { pid: 4242 }], [1, 'fixtures-ready']]);
+  put(one, [[0, 'run-start', { pid: 4242 }], [1, 'fixtures-ready', { pid: 4242 }]]);
   const view = start();
   press('c');
   assert.match(output.screen(), /recusado/);
@@ -328,7 +330,7 @@ test('cleanup --run concluído marca a massa como limpa', t => {
   put(one, [...pending, [10, 'cleanup-start'], [12, 'cleanup-finish', { cleanupStatus: 'completed', title: 'Account: 2 encontrados, 2 excluídos, 0 preservados' }]]);
   start();
   assert.match(output.screen(), /massa: limpa \(cleanup --run\)/);
-  assert.match(output.screen(), /limpeza completed pelo cleanup --run\)/);
+  assert.match(output.screen(), /limpeza concluída pelo cleanup --run\)/);
 });
 test('a criação da massa mostra o andamento por conjunto', t => {
   const { put, start, output } = setup(t);
@@ -347,4 +349,170 @@ test('o progresso da massa vai ao log no início, no fim e no máximo a cada 2 s
   clock = 2500; progress({ done: 2, total: 3, records: 8 });
   clock = 2600; progress({ done: 3, total: 3, records: 12 });
   assert.deepEqual(events, ['0 de 3 conjuntos · 0 registros criados', '2 de 3 conjuntos · 8 registros criados', '3 de 3 conjuntos · 12 registros criados']);
+});
+
+test('enquanto cria a massa, a linha de cenários diz que aguarda a massa', t => {
+  const { put, start, output } = setup(t, { columns: 160 });
+  const view = start();
+  put(one, [[0, 'run-start', { total: 273 }], [1, 'fixture-setup-start'], [2, 'fixture-progress', { title: '128 de 268 conjuntos · 632 registros criados' }]]);
+  view.tick();
+  assert.match(output.screen(), /cenários: aguardando a massa · 273 previstos/);
+  assert.doesNotMatch(output.screen(), /0 iniciados de 273/);
+  put(one, [[0, 'run-start', { total: 273 }], [1, 'fixture-setup-start'], [2, 'fixtures-ready'], [3, 'scenario-start', { title: 'a [a] visibility' }]]);
+  view.tick();
+  assert.match(output.screen(), /cenários: 1 iniciados de 273 · 0 passaram · 0 falharam/);
+});
+
+test('falha dispensada não volta no resultado final, mas uma nova tentativa que falha aparece', t => {
+  const { put, start, press, output } = setup(t);
+  put(one, failing);
+  const view = start();
+  press('d');
+  put(one, [...failing, [8, 'scenario-result', { title, outcome: 'failed' }]]);
+  view.tick();
+  assert.doesNotMatch(output.screen(), /✗ FALHA/);
+  put(one, [...failing, [8, 'scenario-start', { title }], [9, 'scenario-finish', { title, outcome: 'failed' }]]);
+  view.tick();
+  // O passo da tentativa anterior não explica a nova falha.
+  assert.match(output.screen(), /✗ FALHA · suite \[ruim\] caso\s*\n\s*passo: não informado/);
+});
+
+test('terminal baixo ou estreito mantém estado, falha, recuperação e a pergunta inteira', t => {
+  const { put, start, press, output } = setup(t, { columns: 40, rows: 14 });
+  put(one, pending);
+  start();
+  const text = () => output.screen().replace(/\n/g, '');
+  assert.match(text(), /encerrada/);
+  assert.ok(text().includes('npm run utam -- cleanup --run ' + one));
+  assert.ok(output.screen().split('\n').every(line => line.length <= 40));
+  press('c');
+  assert.match(output.screen(), /Limpar a massa\? \(y\/N\)/);
+  const running = setup(t, { columns: 60, rows: 12 });
+  running.put(one, failing);
+  running.start();
+  assert.match(running.output.screen(), /rodando[\s\S]*cenários: [\s\S]*✗ FALHA/);
+  assert.doesNotMatch(running.output.screen(), /histórico desde/);
+});
+
+test('mensagem de falha longa quebra em linhas; o aviso de tecla some sozinho', t => {
+  let time = 10000;
+  const { dir, put, start, press, output } = setup(t, { columns: 50, now: () => time });
+  put(one, failing);
+  fs.mkdirSync(dir + '/reports');
+  fs.writeFileSync(dir + '/reports/' + one + '.jsonl', JSON.stringify({ title, error: 'Passo 1 (click): Resultado esperado não apareceu na tela, elemento presente' }) + '\n');
+  const view = start();
+  assert.match(output.screen(), /apareceu[\s\S]*elemento presente/);
+  press('e');
+  assert.match(output.screen(), /evidência ainda não gerada/);
+  time = 21000;
+  view.tick();
+  assert.doesNotMatch(output.screen(), /evidência ainda/);
+});
+
+test('launcher morto com o runner vivo recusa o cleanup', t => {
+  const { put, start, press, output } = setup(t, { columns: 160, isAlive: pid => pid === 11 });
+  put(one, [[0, 'run-start', { pid: 10 }], [1, 'fixtures-ready', { pid: 11 }]]);
+  start();
+  assert.doesNotMatch(output.screen(), /processo encerrado/);
+  press('c');
+  assert.match(output.screen(), /recusado/);
+});
+
+test('uma linha do log sem tipo não derruba o monitor', t => {
+  const { put, start, output } = setup(t);
+  put(one, [[0, 'run-start', {}], [1, undefined, {}], [2, 7, {}]]);
+  start();
+  assert.match(output.screen(), /rodando/);
+});
+
+test('histórico: regressão grande mostra o resultado, interrompida e log só de limpeza', () => {
+  const many = Array.from({ length: 50 }, (_, index) => [[101, 'scenario-start', { title: '[c' + index + '] text' }],
+    [102, 'scenario-finish', { title: '[c' + index + '] text', outcome: index ? 'passed' : 'failed' }]]).flat();
+  const total = session([
+    { run: one, events: events([[100, 'run-start'], ...many, [103, 'run-finish', { status: 'failed', exitCode: 1, cleanupStatus: 'pending' }],
+      [200, 'cleanup-start'], [201, 'cleanup-finish', { cleanupStatus: 'completed' }]]) },
+    { run: two, events: events([[110, 'run-start', { pid: 5 }], [111, 'scenario-start', { title: '[x] text', pid: 5 }]]) },
+    { run: 'c'.repeat(24), events: events([[120, 'cleanup-start', { title: 'cleanup --run' }]]) }], 0, 300000, () => false);
+  assert.equal(total.runs, 2);
+  assert.match(sessionLine(total), /49✓ 1✗ \(98%\)/);
+  assert.match(historyLine(total.rows[0], 300000), /^… .* interrompida · 1s · 0✓ 0✗ · limpeza sem registro · x$/);
+  assert.match(historyLine(total.rows[1], 300000), /^✗ .* falhou · 3s · 49✓ 1✗ · limpeza concluída · falhas: c0$/);
+});
+
+test('--since com hora futura é a de ontem, e o painel mostra o dia', () => {
+  const now = new Date(2026, 11, 30, 1, 0).getTime();
+  assert.equal(sinceTime('23:00', now), new Date(2026, 11, 29, 23, 0).getTime());
+  assert.match(sessionLine(session([], sinceTime('23:00', now), now)), /desde 29\/12 23:00/);
+});
+
+test('launcher morto e eventos do runner sem PID: estado desconhecido, sem liberar o c', t => {
+  const alive = new Set();
+  const { put, start, press, output, spawned } = setup(t, { columns: 200, isAlive: pid => alive.has(pid) });
+  // Kit 1.8.0: only the run-start has a PID, and it is the launcher's.
+  const old = [[0, 'run-start', { suite: 'smoke', total: 2, pid: 10 }], [1, 'fixture-setup-start'], [2, 'fixtures-ready'],
+    [3, 'scenario-start', { title }]];
+  put(one, old);
+  const view = start();
+  assert.match(output.screen(), /⚠ processo encerrado, runner sem PID: estado desconhecido · confira antes de limpar/);
+  assert.match(output.screen(), /massa: criada, sem registro de limpeza · confira se o runner terminou antes de rodar npm run utam -- cleanup --run a{24}/);
+  assert.doesNotMatch(output.screen(), /c limpar|sem fechar o log|recupere/);
+  press('c');
+  assert.match(output.screen(), /estado do runner desconhecido: cleanup recusado, confira antes de limpar/);
+  press('y');
+  // One event without PID is enough: its writer may be the one still alive.
+  put(one, old.map(([at, type, details], index) => [at, type, index === 1 ? details : { ...details, pid: 10 }]));
+  view.tick();
+  assert.doesNotMatch(output.screen(), /c limpar/);
+  // The writer of any event still alive, even if not of the last one, also refuses.
+  const all = old.map(([at, type, details], index) => [at, type, { ...details, pid: 10 + index }]);
+  alive.add(11);
+  put(one, all);
+  view.tick();
+  assert.match(output.screen(), /rodando sem o launcher/);
+  assert.doesNotMatch(output.screen(), /c limpar/);
+  alive.clear();
+  view.tick();
+  assert.match(output.screen(), /processo encerrado sem fechar o log/);
+  assert.match(output.screen(), /c limpar massa/);
+  assert.equal(spawned.length, 0);
+  // The end of the run also proves it, with or without PIDs.
+  put(one, [...old, [5, 'run-finish', { status: 'cleanup-pending', exitCode: 130, cleanupStatus: 'pending' }]]);
+  view.tick();
+  assert.match(output.screen(), /c limpar massa/);
+});
+
+test('log sem PID e sem atividade aparece como provavelmente interrompida, sem liberar o c', t => {
+  let time = 7000 + 3600000;
+  const { put, start, press, output, spawned } = setup(t, { columns: 200, now: () => time, since: '24h', isAlive: () => false });
+  put(one, failing);
+  const view = start();
+  assert.match(output.screen(), /· rodando/);
+  time = 7000 + 13 * 3600000 + 32 * 60000;
+  view.tick();
+  const screen = output.screen();
+  assert.match(screen, /provavelmente interrompida \(sem atividade há 13h32m\)/);
+  assert.match(screen, /⚠ sem PID para conferir se a execução parou · confira antes de limpar/);
+  assert.doesNotMatch(screen, /rodando|possível travamento|c limpar|última ação/);
+  press('c');
+  assert.match(output.screen(), /cleanup recusado/);
+  press('y');
+  assert.equal(spawned.length, 0);
+  press('h');
+  assert.match(output.screen(), /provavelmente interrompida \(sem atividade há 13h32m\) · 7s · 1✓ 1✗ · limpeza sem registro/);
+});
+
+test('PID vivo segue rodando, mesmo sem atividade', () => {
+  const at = second => new Date(second * 1000).toISOString();
+  const events = [{ at: at(0), type: 'run-start', pid: 10 }, { at: at(1), type: 'scenario-start', title }];
+  const result = isAlive => session([{ run: one, events }], 0, 50000000, isAlive).rows[0].result;
+  assert.equal(result(() => true), 'rodando');
+  assert.match(result(() => false), /^provavelmente interrompida/);
+});
+
+test('histórico separa aguardando controle de pendente', () => {
+  const at = second => new Date(second * 1000).toISOString();
+  const finish = (id, outcome) => ({ at: at(2), type: 'scenario-finish', title: '[' + id + '] caso', outcome });
+  const line = (...ends) => sessionLine(session([{ run: one, events: [{ at: at(0), type: 'run-start' }, ...ends] }], 0, 5000));
+  assert.match(line(finish('a', 'awaiting-control'), finish('b', 'awaiting-control')), / · 2 aguardando controle$/);
+  assert.match(line(finish('a', 'awaiting-control'), finish('b', 'pending')), / · 1 aguardando controle · 1 pendente$/);
 });
