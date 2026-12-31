@@ -86,3 +86,7 @@ A retenção automática vem desligada. Em `utam.project.json`, ela vale para as
 ~~~
 
 O `run` também avisa quando o disco tem menos de 1 GB livre ou `.utam-state` passa de 500 MB.
+
+## Perfil do navegador
+
+Cada `run` usa um perfil do Chrome em `.utam-state/tmp/chrome-<pid>-<execução>` e o remove ao terminar, inclusive após Ctrl+C. Se o processo for morto à força, o perfil é removido na execução seguinte. Executar o WDIO direto, sem o kit, mantém o perfil temporário padrão do ChromeDriver.

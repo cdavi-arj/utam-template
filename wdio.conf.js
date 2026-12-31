@@ -68,7 +68,7 @@ class Preparation {
 exports.config = {
   runner: 'local', specs: selection.files, maxInstances: 1,
   // Evidence frames are taken at 1x: a 2x (retina) screen quadruples their size for no extra detail.
-  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run', ...(evidence.enabled(cfg) ? ['--force-device-scale-factor=1'] : [])] } }],
+  capabilities: [{ browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-first-run', ...require('./lib/browser-profile').args(), ...(evidence.enabled(cfg) ? ['--force-device-scale-factor=1'] : [])] } }],
   services: [[Preparation, {}], [UtamWdioService, { implicitTimeout: 0,
     injectionConfigs: ['salesforce-pageobjects/ui-global-components.config.json'] }]],
   framework: 'jasmine', reporters: ['spec'], logLevel: 'error', waitforTimeout: 30000,
