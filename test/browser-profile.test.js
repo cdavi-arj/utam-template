@@ -42,3 +42,32 @@ test('a varredura remove perfis de launchers encerrados e mantém os vivos', t =
   assert.equal(profiles.sweep(root, pid => pid === 222), 1);
   assert.deepEqual(fs.readdirSync(tmp).sort(), ['chrome-222-bbbbbbbb', 'outra-coisa']);
 });
+test('marca o grupo do runner e o remove ao fim', t => {
+  const root = state(t);
+  const file = profiles.mark(root, 4242);
+  if (process.platform === 'win32') return assert.equal(file, undefined);
+  assert.ok(fs.existsSync(file));
+  profiles.unmark(file);
+  assert.equal(fs.existsSync(file), false);
+});
+test('a varredura encerra só ChromeDriver, Chrome do kit e WDIO de um launcher morto', t => {
+  const root = state(t), tmp = path.join(root, 'tmp');
+  fs.mkdirSync(tmp, { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'group-111-500'), '');
+  fs.writeFileSync(path.join(tmp, 'group-222-600'), '');
+  const killed = [];
+  const list = group => group === 500 ? [
+    { pid: 501, command: '/tmp/chromedriver/mac_arm/chromedriver --port=1' },
+    { pid: 502, command: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/p/.utam-state/tmp/chrome-111-abcdef01' },
+    { pid: 503, command: 'node /kit/node_modules/@wdio/local-runner/build/run.js' },
+    { pid: 504, command: '/usr/bin/vim notas.txt' }] : [{ pid: 601, command: 'chromedriver' }];
+  const removed = profiles.sweep(root, pid => pid === 222, { list, kill: pid => killed.push(pid) });
+  assert.deepEqual(killed, [501, 502, 503]);
+  assert.equal(removed, 3);
+  assert.deepEqual(fs.readdirSync(tmp), ['group-222-600']);
+});
+test('um grupo reaproveitado por outro programa fica intacto', () => {
+  const killed = [];
+  assert.equal(profiles.endGroup(700, { list: () => [{ pid: 701, command: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }], kill: pid => killed.push(pid) }), 0);
+  assert.deepEqual(killed, []);
+});

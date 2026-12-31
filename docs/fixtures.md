@@ -53,6 +53,16 @@ Por padrão, todos os cenários da execução dividem a mesma massa. Quando um d
 { "id": "contaBanco", "spec": "specs/conta.spec.js", "fixtureParams": { "industry": "Banking" } }
 ~~~
 
+### Fábrica por caso
+
+Um cenário pode usar outra fábrica com `"fixtureFactory": "fixtures/vg.js"` no catálogo ou no case. A `fixtureFactory` da configuração continua sendo o padrão do projeto e precisa existir. Cada fábrica forma um grupo próprio, e todos os grupos ficam no mesmo manifesto e saem na mesma limpeza.
+
+~~~json
+{ "fixtureFactory": "fixtures/vg.js", "fixtureParams": { "product": "Vida em Grupo" } }
+~~~
+
+O caminho é relativo ao projeto, termina em `.js`, `.cjs` ou `.ts` e não pode sair da pasta. Como a fábrica padrão, ele é carregado como código: revise-o como qualquer arquivo do projeto. Uma mudança numa fábrica conta, no `changed`, como mudança compartilhada.
+
 A fábrica roda uma vez por massa. `ctx.group` traz o nome do grupo, o ID do cenário no escopo `scenario` ou `null`. Sem parâmetros, `ctx.params` é `{}`. `fixtures/example.js` mostra o uso. `ctx.run` é igual em todas as massas, porque um único manifesto cobre a execução. Se uma regra de duplicidade recusar nomes iguais, guarde o marcador em outro campo e diferencie o nome com `ctx.group`. Se catálogo e case informarem valores diferentes, a execução é recusada.
 
 Cada teste recebe a massa do cenário indicado no título. Em specs próprios, leia a massa dentro do `it`, não em `beforeAll` ou `beforeEach`. Um cenário com vários apps usa a mesma massa em todos eles.

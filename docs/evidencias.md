@@ -89,4 +89,4 @@ O `run` também avisa quando o disco tem menos de 1 GB livre ou `.utam-state` pa
 
 ## Perfil do navegador
 
-Cada `run` usa um perfil do Chrome em `.utam-state/tmp/chrome-<pid>-<execução>` e o remove ao terminar, inclusive após Ctrl+C. Se o processo for morto à força, o perfil é removido na execução seguinte. Executar o WDIO direto, sem o kit, mantém o perfil temporário padrão do ChromeDriver.
+Cada `run` usa um perfil do Chrome em `.utam-state/tmp/chrome-<pid>-<execução>` e o remove ao terminar, inclusive após Ctrl+C. Se o processo for morto à força, a execução seguinte remove o perfil e encerra o que sobrou dela: ChromeDriver, o Chrome aberto com o perfil do kit e os workers do WDIO. Só processos do grupo daquela execução e com esses nomes são encerrados (POSIX). Executar o WDIO direto, sem o kit, mantém o perfil temporário padrão do ChromeDriver.
