@@ -464,3 +464,31 @@ test('criação sem confirmação fica pendente e compensação recusada fica co
     assert.deepEqual(state().records, {});
   }
 });
+
+test('fixtureFactory no caso usa outra fábrica, num grupo próprio, com o mesmo manifesto', t => {
+  const { put, state, load, cfg } = isolated(t);
+  const fixtures = load('fixtures');
+  put('factory.js', "exports.create = c => ({ accountId: c.create('Account', { Name: c.run, Industry: 'Padrao' }) });");
+  put('fixtures/vg.js', "exports.create = c => ({ accountId: c.create('Account', { Name: c.run, Industry: 'VG' }) });");
+  put('cases/a.json', {});
+  put('cases/b.json', { fixtureFactory: 'fixtures/vg.js' });
+  put('cases/c.json', { fixtureFactory: './factory.js' });
+  const sets = fixtures.groups(cfg, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  // The default factory, named in a case, is the same data as no factory at all.
+  assert.deepEqual(sets.map(set => [set.factory, set.scenarios]), [[null, ['a', 'c']], ['./fixtures/vg.js', ['b']]]);
+  assert.deepEqual(fixtures.factories(cfg, [{ id: 'a' }, { id: 'b' }]), ['./fixtures/vg.js']);
+  const made = fixtures.start(cfg, {}, sets);
+  const industry = key => state().records[read(made.files[key]).accountId].Industry;
+  assert.deepEqual(sets.map(set => industry(set.key)), ['Padrao', 'VG']);
+  assert.deepEqual(fixtures.cleanup(cfg, made.run), [{ object: 'Account', found: 2, deleted: 2, preserved: 0 }]);
+});
+test('fixtureFactory fora do projeto, absoluta ou sem extensão de código é recusada', t => {
+  const { put, load, cfg } = isolated(t);
+  const fixtures = load('fixtures');
+  for (const value of ['../fora.js', '/etc/x.js', 'C:/x.js', 'fixtures/vg.json', 'a/../../b.js', 42]) {
+    put('cases/x.json', { fixtureFactory: value });
+    assert.throws(() => fixtures.groups(cfg, [{ id: 'x' }]), /fixtureFactory inválida/, String(value));
+  }
+  put('cases/x.json', { fixtureFactory: 'fixtures/vg.js' });
+  assert.throws(() => fixtures.groups(cfg, [{ id: 'x', fixtureFactory: 'fixtures/outra.js' }]), /divergente/);
+});

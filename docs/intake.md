@@ -75,7 +75,7 @@ A pergunta sobre o resultado esperado termina com `Proposta: <expected> (fonte: 
 
 Quando a regra informa um `pageObject` existente, `tasks` lista os métodos que os passos exigem e que ele não tem, e os bindings que faltam no modelo. Na geração, `invalid`, `persistence`, `transition` e `permission` sem `steps` nem `pattern` também viram tarefa. A conferência lê `src/<nome>.utam.json` e o módulo em `pageObjects/`; um método herdado de outro arquivo pode precisar ser declarado.
 
-Regras aceitam `component`, `pattern` com `bindings`, `fixtureGroup`, `fixtureParams` (copiados para o catálogo e o case, ver [massa](fixtures.md)) e, em `required`, `verifiedValue`. Os modelos estão em [cenários](scenarios.md).
+Regras aceitam `component`, `pattern` com `bindings`, `fixtureGroup`, `fixtureParams`, `fixtureFactory` (copiados para o catálogo e o case, ver [massa](fixtures.md)) e, em `required`, `verifiedValue`. Os modelos estão em [cenários](scenarios.md).
 
 ## Regenerar um plano
 
