@@ -14,6 +14,18 @@ Consulte os eventos da última execução concluída:
 npm run utam -- live
 ~~~
 
+Sem `--run`, o `live --follow` espera a primeira execução ("aguardando execução..."), segue as seguintes e só sai com Ctrl+C. Com `--run`, acompanha apenas aquela execução.
+
+## Progresso
+
+~~~bash
+npm run utam -- progress
+npm run utam -- progress --watch 10
+npm run utam -- progress --run "$ID"
+~~~
+
+`progress` resume em poucas linhas a execução mais recente: suíte e filtro, estado, cenários iniciados e esperados, aprovados, falhos, tempo decorrido, estimativa de término (média por cenário), cenário atual, última ação, até 8 concluídos (✓ aprovado, ✗ falhou, … pendente), avisos e o caminho do relatório de evidências. `--watch [segundos]` (padrão 30) limpa a tela e repete até Ctrl+C, passando sozinho para a execução nova. Com `--run`, fica na execução informada. O total esperado vem da seleção; com `--changed`, aparece depois de calculado o impacto.
+
 O runner registra início e fim de cenário, setup e limpeza quando há fábrica configurada. Um cenário com `hidden` fica como aguardando controle e recebe o resultado final quando a execução termina. O executor genérico também registra navegação, tela e ações sem gravar valores dos campos. Specs personalizados podem emitir eventos por app/contexto com `require('../lib/live-log').create()`.
 
 O log evita valores pessoais, URLs, IDs de Salesforce e credenciais. Arquivos ficam sob `.utam-state`, são locais e devem permanecer ignorados pelo Git. Mantenha a saída curta, com uma linha por etapa significativa.
@@ -30,7 +42,7 @@ npm run utam -- report --run "$ID" --html --output ".utam-state/reports/$ID.html
 npm run utam -- live --run "$ID" --follow
 ~~~
 
-O acompanhamento espera a linha completa, encerra no evento final e expira após cinco minutos sem progresso. Se o log não existir, a consulta falha. O relatório em `.utam-state/reports/` é a referência quando o log ao vivo falha.
+Com `--run`, o acompanhamento espera a linha completa, encerra no evento final e expira após cinco minutos sem progresso. Se o log não existir, a consulta falha. O relatório em `.utam-state/reports/` é a referência quando o log ao vivo falha.
 
 | Estado | Ação |
 |---|---|

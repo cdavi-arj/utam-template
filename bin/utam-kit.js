@@ -28,6 +28,8 @@ function json(value) { return JSON.stringify(value, null, 2) + '\n'; }
 function showLive() {
   const liveDir = path.join(root, '.utam-state', 'live');
   const requestedRun = option('run');
+  if (!requestedRun && args.includes('--follow'))
+    return require('../lib/progress').follow({ write: line => console.log(line), writeError: line => console.error(line) });
   const pointerFile = path.join(liveDir, 'latest.json');
   if (!requestedRun && !fs.existsSync(pointerFile)) throw new Error('Nenhum log UTAM disponível.');
   const pointer = requestedRun ? { run: requestedRun, status: 'running' } : JSON.parse(fs.readFileSync(pointerFile, 'utf8'));
@@ -65,6 +67,20 @@ function showLive() {
   let timer;
   if (poll()) return;
   if (args.includes('--follow')) timer = setInterval(poll, 500);
+}
+function showProgress() {
+  const progress = require('../lib/progress');
+  const run = option('run');
+  const write = text => console.log(text);
+  const at = args.indexOf('--watch');
+  if (at < 0) return write(progress.render({ run }));
+  const value = args[at + 1];
+  const seconds = value === undefined || value.startsWith('--') ? 30 : Number(value);
+  if (!(seconds >= 1 && seconds <= 3600)) throw new Error('Informe --watch em segundos, de 1 a 3600.');
+  return progress.watch({ run, seconds, write: text => {
+    if (process.stdout.isTTY) process.stdout.write('\x1b[2J\x1b[H');
+    write(text);
+  } });
 }
 function generate() {
   if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
@@ -215,14 +231,16 @@ async function main() {
     } else if (args.includes('--failures')) console.log(json(reports.failures(report)));
     else console.log(json(report));
   } else if (command === 'live') {
-    showLive();
+    await showLive();
+  } else if (command === 'progress') {
+    await showProgress();
   } else {
     showHelp();
     if (command && !['help','--help','-h'].includes(command)) process.exitCode = 1;
   }
 }
 function showHelp() {
-  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
+  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | progress [--run id] [--watch [segundos]] | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

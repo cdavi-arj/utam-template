@@ -39,7 +39,8 @@ class Preparation {
       if (standalone) {
         process.env.UTAM_EXECUTION_ID = crypto.randomBytes(12).toString('hex');
         report.begin(options, process.env.UTAM_EXECUTION_ID, selection.expected);
-        logger().start(options);
+        logger().start({ ...options,
+          total: selection.expected.reduce((sum, item) => sum + (item.appContexts?.length || 1), 0) });
         logger().emit('evidence-state', { title: evidence.status(cfg) });
       }
       delete process.env.UTAM_FIXTURE_FILE;
