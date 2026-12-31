@@ -63,4 +63,26 @@ await evidence.step('Abriu o painel de ajuda', () => page.openHelp());
 
 O rótulo é exibido como escrito: não inclua dados de registro. Com a evidência desligada, `step` apenas executa a função.
 
-Nenhum comando apaga evidências. Remova as pastas antigas de `.utam-state/evidence` quando não precisar mais delas.
+## Retenção
+
+As evidências acumulam a cada execução. Para remover as antigas:
+
+~~~bash
+npm run utam -- prune --dry-run
+npm run utam -- prune --keep 10 --older-than 7d
+~~~
+
+- Alvos: sem opção, só as evidências. `--evidence`, `--logs` (`live/<run>.jsonl` e `.log`) e `--reports` (`reports/<run>.*`) escolhem exatamente o que entra.
+- Ficam as `--keep` execuções mais recentes (padrão 20) e, com `--older-than` (`m`, `h` ou `d`), também tudo que for mais novo que o prazo.
+- Também fica a execução com a evidência mais recente de cada cenário, para que todo cenário mantenha uma. Isso importa quando cada execução roda um cenário só. `--no-keep-per-scenario` desliga a regra; na retenção automática, use `"keepPerScenario": false`.
+- Sempre ficam: a execução mais recente ou em andamento, as que têm manifesto em `.utam-state/runs` e a última com falha.
+- O comando mostra o que vai sair e pergunta antes. Fora de um terminal, só remove com `--yes`.
+- `runs/`, `latest.json` e o que estiver fora de `.utam-state` nunca são apagados.
+
+A retenção automática vem desligada. Em `utam.project.json`, ela vale para as evidências ao fim de cada `run`:
+
+~~~json
+{ "stateRetention": { "keep": 20, "olderThan": "14d" } }
+~~~
+
+O `run` também avisa quando o disco tem menos de 1 GB livre ou `.utam-state` passa de 500 MB.

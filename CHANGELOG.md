@@ -2,6 +2,14 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
+## [1.6.0]
+
+### Adicionado
+- Comando `prune`, para remover evidências antigas e, se pedido, logs e relatórios. Também no menu.
+- `prune` mantém a evidência mais recente de cada cenário (`--no-keep-per-scenario` desliga).
+- Retenção automática opcional no fim do `run`, com a chave `stateRetention`. Desligada por padrão.
+- Aviso no início do `run` com menos de 1 GB livre no disco ou `.utam-state` acima de 500 MB.
+
 ## [1.5.0] - 2026-12-30
 
 ### Adicionado

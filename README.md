@@ -60,6 +60,7 @@ Depois, use o [prompt de adoção](PROMPT.md) para criar os cenários. Os comand
 | `live [--follow]` | Mostra o log. |
 | `progress [--watch]` | Resume o andamento. |
 | `monitor` | Tela única com progresso, log, falha e massa. |
+| `prune [--keep n] [--older-than 7d] [--dry-run]` | Remove evidências antigas; `--logs` e `--reports` escolhem outros alvos. |
 | `metrics` | Resume as métricas locais. |
 | `assemble --consumer --dest` | Monta uma cópia para um consumidor separado. |
 | `version` | Confere os arquivos do kit com o manifesto. |
