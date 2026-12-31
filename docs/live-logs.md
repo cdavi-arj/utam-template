@@ -24,7 +24,7 @@ npm run utam -- progress --watch 10
 npm run utam -- progress --run "$ID"
 ~~~
 
-`progress` resume em poucas linhas a execução mais recente: suíte e filtro, estado, cenários iniciados e esperados, aprovados, falhos, tempo decorrido, estimativa de término (média por cenário), cenário atual, última ação, até 8 concluídos (✓ aprovado, ✗ falhou, … pendente), avisos e o caminho do relatório de evidências. `--watch [segundos]` (padrão 30) limpa a tela e repete até Ctrl+C, passando sozinho para a execução nova. Com `--run`, fica na execução informada. O total esperado vem da seleção; com `--changed`, aparece depois de calculado o impacto.
+`progress` resume em poucas linhas a execução mais recente: suíte e filtro, estado, cenários iniciados e esperados, aprovados, falhos, tempo decorrido, estimativa de término (média por cenário), cenário atual, última ação, até 8 concluídos (✓ aprovado, ✗ falhou, … pendente), avisos e o caminho do relatório de evidências. `--watch [segundos]` (padrão 30) limpa a tela e repete até Ctrl+C, passando sozinho para a execução nova. Com `--run`, fica na execução informada. O total esperado vem da seleção; com `--changed`, aparece depois de calculado o impacto. Sem total, o resumo mostra quantos cenários há na própria execução ("1 cenário nesta execução").
 
 O runner registra início e fim de cenário, setup e limpeza quando há fábrica configurada. Um cenário com `hidden` fica como aguardando controle e recebe o resultado final quando a execução termina. O executor genérico também registra navegação, tela e ações sem gravar valores dos campos. Specs personalizados podem emitir eventos por app/contexto com `require('../lib/live-log').create()`.
 
@@ -38,21 +38,50 @@ A saída do WebdriverIO passa por uma limpeza que reduz o HTML ao nome do elemen
 npm run utam -- monitor
 npm run utam -- monitor --interval 500
 npm run utam -- monitor --run "$ID"
+npm run utam -- monitor --since 2h --stall 300
 ~~~
 
 `monitor` ocupa a tela do terminal e a redesenha a cada `--interval` milissegundos (padrão 1000, de 100 a 60000). No topo fica o resumo do `progress` e a linha da massa. Embaixo, o fim do log, na altura que sobrar. Sem `--run`, passa sozinho para cada execução nova. A tela anterior volta ao sair, inclusive em erro, Ctrl+C e `SIGTERM`. `NO_COLOR` desliga as cores. Sem TTY, sai texto simples a cada intervalo, sem teclas.
 
 Quando um cenário falha, uma faixa vermelha mostra o cenário, o último passo e a mensagem sanitizada, até a execução acabar.
 
+A primeira linha, sempre visível, soma a **sessão**: execuções iniciadas desde a meia-noite local (ou desde `--since HH:MM`, `2h`, `30m`), cenários ✓/✗, taxa, duração média por cenário e a última falha. Assim, quem roda um cenário por execução continua vendo o avanço.
+
+A tecla `h` troca o log pelo **histórico** da sessão, do mais recente ao mais antigo: hora, cenários, resultado, duração e limpeza. "instável" marca a execução com um cenário que falhou e depois passou na sessão.
+
+Durante um cenário aparecem id, tipo, app, o passo `N/M` (M vem de `cases/<id>.json`; sem o arquivo, só N), a ação em linguagem simples e o tempo no cenário e no passo.
+
+Sem evento novo por mais de `--stall` segundos (padrão 120), uma faixa amarela avisa possível travamento. O `run-start` grava o PID do launcher: se o processo não existir mais e o log não tiver o evento final, aparece "processo encerrado sem fechar o log" e, havendo massa criada, o `c` é liberado.
+
 | Tecla | Ação |
 |---|---|
 | d | Dispensa a faixa de falha. |
 | e | Abre o relatório de evidências, quando já gerado. |
+| h | Alterna entre o log e o histórico da sessão. |
 | f | Mostra no log só o cenário com falha; de novo, remove o filtro. |
-| c | Com a execução encerrada e limpeza pendente ou falha, pede confirmação (y/N) e roda `cleanup --run <id>`. |
+| c | Com limpeza pendente ou falha, ou com o launcher morto e massa criada, pede confirmação (y/N) e roda `cleanup --run <id>`. |
 | q, Ctrl+C | Sai do monitor. A execução observada continua. |
 
-A linha da massa mostra criando, criada, em uso, limpando, limpa ou falha, conforme os eventos. Se a execução terminar com `cleanup-pending` ou `cleanup-failed`, traz o comando de recuperação. Ao sair durante um cleanup iniciado pelo monitor, o processo espera o fim dele. Uma execução cujo processo morreu sem o evento final continua aparecendo como rodando, e o `c` fica indisponível. Nesse caso, confirme que ela parou e rode o `cleanup` pelo terminal.
+A linha da massa mostra criando, criada, em uso, limpando, limpa ou falha, conforme os eventos. Se a execução terminar com `cleanup-pending` ou `cleanup-failed`, traz o comando de recuperação. Ao sair durante um cleanup iniciado pelo monitor, o processo espera o fim dele. Logs sem PID (de versões anteriores) e um PID já reutilizado pelo sistema continuam aparecendo como rodando, com o `c` indisponível. Nesses casos, confirme que ela parou e rode o `cleanup` pelo terminal.
+
+## Perguntas do run
+
+O `run` só pergunta quando stdin e stdout são um terminal, fora da CI e sem `--yes` ou `--no-input`. Fora disso o comportamento não muda e as preferências salvas são ignoradas.
+
+| Pergunta | Padrão | Flag que pula |
+|---|---|---|
+| Como acompanhar: monitor nesta janela, log simples ou monitor em outra janela | monitor nesta janela | `--monitor`, `--log`, `--monitor-window` |
+| Gerar o relatório HTML com prints e vídeo (player)? Sempre perguntada no terminal, mesmo com preferências salvas | a escolha salva ou a regra da evidência | `--evidence`, `--no-evidence` |
+| Abrir o relatório ao final? (com evidência ligada) | sim | `--open-report` |
+| Lembrar as escolhas neste projeto? | não | |
+
+As escolhas lembradas vão para `runPreferences` (`follow`, `evidence`, `openReport`) no `utam.project.json`, que o Git ignora. A pergunta da evidência aparece sempre; a escolha salva vira só o padrão. `--ask` ignora as preferências e pergunta tudo de novo.
+
+No monitor nesta janela não há teclas: o Ctrl+C continua interrompendo a execução, e o monitor fica na tela durante a limpeza. A saída do WebdriverIO vai só para `.utam-state/live/<id>.log`. Ao terminar, o resumo aparece na tela normal.
+
+O monitor em outra janela usa o Terminal no macOS, `start` no Windows e `x-terminal-emulator` ou `gnome-terminal` no Linux. Sem suporte, o monitor fica na mesma janela.
+
+Depois da execução: com falha e evidência, pergunta se abre a evidência; com limpeza pendente ou falha, mostra o comando e pergunta se executa (padrão não); com sucesso, abre o relatório se você pediu.
 
 ## Investigar uma falha na CI
 

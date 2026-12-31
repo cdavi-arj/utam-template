@@ -86,7 +86,9 @@ function showMonitor() {
   const value = option('interval', '1000');
   const interval = Number(value);
   if (!(interval >= 100 && interval <= 60000)) throw new Error('Informe --interval em milissegundos, de 100 a 60000.');
-  return require('../lib/monitor').monitor({ run: option('run'), interval }).done;
+  const stall = Number(option('stall', 120));
+  if (!(stall >= 1 && stall <= 86400)) throw new Error('Informe --stall em segundos, de 1 a 86400.');
+  return require('../lib/monitor').monitor({ run: option('run'), interval, stall, since: option('since') }).done;
 }
 function generate() {
   if (process.env.UTAM_PROJECT_CONFIG && path.resolve(process.env.UTAM_PROJECT_CONFIG) !== path.join(root, 'utam.project.json'))
@@ -215,9 +217,9 @@ async function main() {
       catch { selection.suite = 'smoke'; }
     }
     if (args.includes('--stop-after-fixtures')) selection.stopAfterFixtures = true;
-    process.exitCode = await require('../lib/launch').launch(selection,
-      incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined, args.includes('--allow-unmapped'),
-      { evidence: args.includes('--no-evidence') ? false : args.includes('--evidence') ? true : undefined });
+    process.exitCode = await require('../lib/run-flow').runFlow({ selection, args,
+      impact: incremental ? { project: option('base', 'HEAD'), ...otherBases() } : undefined,
+      allowUnmapped: args.includes('--allow-unmapped') });
   } else if (command === 'cleanup') {
     const { pendingManifests } = require('../lib/report');
     const id = String(option('run', '')).replace(/^utam-/, '');
@@ -242,13 +244,18 @@ async function main() {
     await showProgress();
   } else if (command === 'monitor') {
     process.exitCode = await showMonitor();
+  } else if ([undefined, 'menu', '--yes', '--no-input'].includes(command) &&
+      require('../lib/prompts').interactive({ args: process.argv.slice(2) })) {
+    process.exitCode = await require('../lib/menu').menu();
+  } else if (command === 'menu') {
+    showHelp();
   } else {
     showHelp();
     if (command && !['help','--help','-h'].includes(command)) process.exitCode = 1;
   }
 }
 function showHelp() {
-  console.log('explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | progress [--run id] [--watch [segundos]] | monitor [--run id] [--interval ms] (tela ao vivo; teclas q d e f c) | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
+  console.log('(sem comando) ou menu (menu numerado, só em terminal) | explore --route rota [--app nome] [--match texto] [--object ApiName]... [--depth n] [--timeout ms] | init | plan --input arquivo [--answers arquivo] [--limit 3] [--questions-only] | generate-plan --input arquivo [--answers arquivo] [--dry-run] [--replace] | catalog | evaluate [--dir pasta] | inspect [--component nome] [--limit 10] [--no-cache] (limite padrão 20) | changed [--base ref] [--consumer-base ref] [--kit-base ref] | selectors [--dir pasta] [--strict] (padrão: src da configuração) | generate --name nome --route rota --root-selector css --content-selector css [--suite smoke|regression] [--component nome] [--source origem] [--kind tipo] [--expected texto] [--plan arquivo | --pattern tipo --bindings arquivo] [--dry-run] | assemble --consumer pasta --dest pasta-vazia [--include a,b] [--config arquivo]... [--reuse-deps] | check (offline) | run [--suite smoke|regression] [--component nome] [--scenario id] [--spec arquivo] [--stop-after-fixtures] [--monitor | --log | --monitor-window] [--open-report] [--ask (pergunta de novo)] [--yes | --no-input (nunca pergunta)] [--evidence | --no-evidence (prints e player em .utam-state/evidence; padrão: ligado fora da CI, ou "evidence" na configuração)] [--changed [--base ref] [--consumer-base ref] [--kit-base ref] [--allow-unmapped]] | live [--run id] [--follow] | progress [--run id] [--watch [segundos]] | monitor [--run id] [--interval ms] [--since HH:MM|2h|30m] [--stall segundos] (tela ao vivo; teclas q d e h f c) | report [--run id] [--failures] [--html --output arquivo] | metrics | version | upgrade --target cópia-que-recebe [--allow-downgrade] [--apply | --rollback id] (origem: o kit onde o comando roda) | cleanup --run id');
 }
 const started = performance.now();
 main().catch(error => { console.error(clean(error.message)); process.exitCode = 1; }).finally(() => {

@@ -6,6 +6,8 @@ const path = require('node:path');
 const test = require('node:test');
 const { publish } = require('../lib/run-state');
 const { monitor } = require('../lib/monitor');
+const { sinceTime, session, sessionLine } = require('../lib/progress');
+const { create } = require('../lib/live-log');
 
 const one = 'a'.repeat(24), two = 'b'.repeat(24);
 const title = 'suite [ruim] caso';
@@ -215,4 +217,99 @@ test('q, sinais e erro restauram o terminal e removem os ouvintes', async t => {
   await assert.rejects(broken.start().done, /quebrou/);
   assert.ok(broken.output.text.endsWith('\x1b[?1049l'));
   assert.equal(broken.input.raw, false);
+});
+
+const events = list => list.map(([second, type, details]) => ({ at: new Date(second * 1000).toISOString(), type, ...details }));
+
+test('--since aceita hora do dia e intervalo; o padrão é a meia-noite local', () => {
+  const now = new Date(2026, 11, 30, 15, 20).getTime();
+  assert.equal(sinceTime(undefined, now), new Date(2026, 11, 30).getTime());
+  assert.equal(sinceTime('09:30', now), new Date(2026, 11, 30, 9, 30).getTime());
+  assert.equal(sinceTime('2h', now), now - 7200000);
+  assert.equal(sinceTime('30m', now), now - 1800000);
+  assert.throws(() => sinceTime('ontem', now), /--since/);
+});
+
+test('sessão soma as execuções, ignora as anteriores e marca o cenário instável', () => {
+  const run = (start, outcome) => ({ run: one, events: events([[start, 'run-start'],
+    [start + 1, 'scenario-start', { title: '[campo] visibility' }],
+    [start + 11, 'scenario-finish', { title: '[campo] visibility', outcome }],
+    [start + 12, 'run-finish', { exitCode: outcome === 'passed' ? 0 : 1, cleanupStatus: 'completed' }]]) });
+  const total = session([run(200, 'passed'), run(100, 'failed'), run(1, 'failed')], 50000, 300000);
+  assert.deepEqual([total.runs, total.passed, total.failed, total.average], [2, 1, 1, 10000]);
+  assert.deepEqual(total.rows.map(row => [row.result, row.unstable]), [['passou', true], ['falhou', true]]);
+  assert.match(sessionLine(total), /2 execuções · 1✓ 1✗ \(50%\) · ~10s\/cenário · última falha: campo /);
+});
+
+test('painel da sessão fica visível e h alterna log e histórico', t => {
+  const { put, start, press, output } = setup(t, { columns: 160 });
+  put(one, failing);
+  put(two, [[20, 'run-start', {}], [21, 'scenario-start', { title: '[novo] text' }]]);
+  start();
+  assert.match(output.screen(), /sessão desde .* 2 execuções · 1✓ 1✗ \(50%\)/);
+  assert.match(output.screen(), /1 cenário nesta execução/);
+  press('h');
+  const history = output.screen().split('── histórico')[1];
+  assert.match(history, /… .* novo · rodando/);
+  assert.match(history, /✗ .* ok, ruim · falhou .* limpeza sem registro/);
+  assert.match(output.text, /\x1b\[31m✗ /);
+  press('h');
+  assert.match(output.screen(), /── log/);
+});
+
+test('cenário atual com tipo, app, passo N/M e tempos', t => {
+  const scenario = { title: '[caso][SalesApp] visibility' };
+  const unknown = setup(t, { columns: 160 });
+  unknown.put(one, [[0, 'run-start', {}], [1, 'scenario-start', scenario],
+    [2, 'navigation-start', { scenario: 'caso', app: 'SalesApp' }],
+    [4, 'screen-step', { scenario: 'caso', app: 'SalesApp', action: 'click getEncerrar' }]]);
+  unknown.start();
+  assert.match(unknown.output.screen(), /cenário: caso · visibility · app SalesApp/);
+  assert.match(unknown.output.screen(), /passo 1: Clicou em Encerrar · no cenário 9s · no passo 6s/);
+  const cases = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-cases-'));
+  t.after(() => fs.rmSync(cases, { recursive: true, force: true }));
+  fs.writeFileSync(cases + '/caso.json', JSON.stringify({ kind: 'persistence', steps: [{}, {}, {}] }));
+  const known = setup(t, { columns: 160, casesDir: cases });
+  known.put(one, [[0, 'run-start', {}], [1, 'scenario-start', scenario],
+    [4, 'screen-step', { scenario: 'caso', app: 'SalesApp', action: 'record Case.Status' }]]);
+  known.start();
+  assert.match(known.output.screen(), /cenário: caso · persistence · app SalesApp/);
+  assert.match(known.output.screen(), /passo 1\/3: Conferiu no banco Case · Status/);
+});
+
+test('sem eventos além de --stall avisa; no limite ou encerrada não avisa', t => {
+  let time = 120000;
+  const { put, start, output } = setup(t, { now: () => time });
+  put(one, [[0, 'run-start', {}]]);
+  const view = start();
+  assert.doesNotMatch(output.screen(), /sem atividade/);
+  time = 185000;
+  view.tick();
+  assert.match(output.screen(), /sem atividade há 3 min — possível travamento/);
+  put(one, pending);
+  view.tick();
+  assert.doesNotMatch(output.screen(), /sem atividade/);
+});
+
+test('launcher morto sem fechar o log libera c, com confirmação', t => {
+  let running = true;
+  const { put, start, press, output, spawned } = setup(t, { columns: 160, isAlive: pid => { assert.equal(pid, 4242); return running; } });
+  put(one, [[0, 'run-start', { pid: 4242 }], [1, 'fixtures-ready']]);
+  const view = start();
+  press('c');
+  assert.match(output.screen(), /recusado/);
+  running = false;
+  view.tick();
+  assert.match(output.screen(), /processo encerrado sem fechar o log/);
+  assert.match(output.screen(), new RegExp('cleanup --run ' + one));
+  press('c');
+  assert.equal(spawned.length, 0);
+  press('y');
+  assert.deepEqual(spawned[0].args, ['/kit/bin.js', 'cleanup', '--run', one]);
+});
+
+test('run-start grava o pid do launcher', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utam-pid-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  assert.equal(create({ dir, runId: one, writeLine: () => {} }).start({}).pid, process.pid);
 });
