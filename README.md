@@ -2,8 +2,7 @@
 
 Kit Node que transforma critérios de aceite em cenários UTAM para Lightning, executa em sandbox e entrega evidências.
 
-[![CI](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml/badge.svg)](https://github.com/cdavi-arj/utam-template/actions/workflows/ci.yml)
-![versão 1.9.0](https://img.shields.io/badge/vers%C3%A3o-1.9.0-blue)
+![versão 1.10.0](https://img.shields.io/badge/vers%C3%A3o-1.10.0-blue)
 ![Node >=24.22.1 <25](https://img.shields.io/badge/Node-%3E%3D24.22.1%20%3C25-339933)
 ![UTAM 4.0.8](https://img.shields.io/badge/UTAM-4.0.8-00a1e0)
 
@@ -23,12 +22,13 @@ Times Salesforce que querem testes de interface ligados ao aceite, com massa con
 
 ## Início rápido
 
-**Com um agente:** cole o [prompt de instalação](docs/instalacao.md#a-instalar-no-projeto) no Claude Code ou no Codex, dentro do seu projeto.
+**Com um agente:** use o [prompt de instalação](docs/instalacao.md#a-instalar-no-projeto) e o [playbook UTAM](docs/agentes/playbook-utam.md) dentro do projeto.
 
 **Manual:** com Node 24, npm, Git e a tag escolhida, na raiz do projeto Salesforce:
 
 ~~~bash
-git clone --depth 1 --branch vX.Y.Z https://github.com/cdavi-arj/utam-template.git /tmp/utam-kit-src
+KIT_REPO='<url do repositório do kit>'
+git clone --depth 1 --branch vX.Y.Z "$KIT_REPO" /tmp/utam-kit-src
 mkdir .utam-kit && git -C /tmp/utam-kit-src archive HEAD | tar -x -C .utam-kit
 npm ci --prefix .utam-kit
 npm --prefix .utam-kit run utam -- init --project-root ..
@@ -90,6 +90,8 @@ Detalhes em [docs/adoption.md](docs/adoption.md).
 | Documento | Assunto |
 |---|---|
 | [Instalação e atualização](docs/instalacao.md) | Prompts e passo a passo |
+| [Playbook para agentes](docs/agentes/playbook-utam.md) | Operação e limites de autorização |
+| [Migração corporativa](docs/migracao.md) | Checklist para publicar a base |
 | [Adoção](docs/adoption.md) | Layouts e migração |
 | [Perguntas e respostas](docs/intake.md) | Planejamento |
 | [Cenários](docs/scenarios.md) | Modelos, contrato e seletores |
@@ -98,11 +100,11 @@ Detalhes em [docs/adoption.md](docs/adoption.md).
 | [Logs](docs/live-logs.md) | `live`, `progress` e `monitor` |
 | [Evolução](docs/evolution.md) | Impacto, CI e publicação |
 | [Tokens](docs/token-policy.md) | Política de scripts e tokens |
-| [Skill](.agents/skills/utam-workflow/SKILL.md) e [agente](.codex/agents/utam-specialist.toml) | Uso por agentes |
+| [Skill](.agents/skills/utam-workflow/SKILL.md) e [agente](.codex/agents/utam-specialist.toml) | Integrações opcionais |
 
 ## Versão e atualização
 
-Versão atual: 1.9.0. Mudanças em [CHANGELOG.md](CHANGELOG.md). Para atualizar, use o [prompt de atualização](docs/instalacao.md#b-atualizar-a-versão).
+Versão atual: 1.10.0. Mudanças em [CHANGELOG.md](CHANGELOG.md). Para atualizar, use o [prompt de atualização](docs/instalacao.md#b-atualizar-a-versão).
 
 Política SemVer:
 - Maior: quebra configuração, case ou spec.
@@ -111,7 +113,7 @@ Política SemVer:
 
 ## Como contribuir
 
-Abra uma branch e um PR. Antes, rode:
+Siga [CONTRIBUTING.md](CONTRIBUTING.md). Antes do PR, rode:
 
 ~~~bash
 npm ci
@@ -121,4 +123,7 @@ npm run evaluate
 npm run utam -- selectors --strict
 npm run release:manifest
 npm run release:check -- --strict
+npm run audit:high
 ~~~
+
+As exceções transitivas conhecidas do audit estão justificadas em [SECURITY.md](SECURITY.md).

@@ -25,7 +25,7 @@ Mantenha o template genérico. Use nomes e regras do projeto somente na adoção
 - Mapeie cada cenário para critério, app/persona, jornada, dados, resultado observável, evidência e limpeza. Não declare cobertura completa com cenário sem mapeamento ou evidência.
 - Use o catálogo, modelos e bindings existentes quando preservarem o comportamento do cenário. Revise `generate-plan --input contexto.json --answers respostas.json --dry-run` antes de gravar.
 - Siga a navegação real da UI. Gere Page Objects e specs com a chave técnica do projeto; mantenha nomes de comunidade, cliente ou marca separados.
-- Implemente as melhorias necessárias no template e na adoção. Não pare em recomendações.
+- Implemente os cenários no projeto consumidor. Registre propostas de melhoria do kit separadamente; altere o kit somente com demanda explícita.
 
 ## Massa e org
 

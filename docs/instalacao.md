@@ -1,6 +1,6 @@
 # Instalação e atualização
 
-Cada seção tem um prompt para colar num agente (Claude Code ou Codex) e o passo a passo manual.
+Cada seção tem um prompt para qualquer agente e o passo a passo manual. Defina `KIT_REPO` com a URL aprovada do repositório do kit.
 
 ## A. Instalar no projeto
 
@@ -13,7 +13,7 @@ Projeto: [caminho do projeto]
 Alias da sandbox: [alias da sandbox]
 Versão: [versão, padrão: última tag]
 
-Kit: https://github.com/cdavi-arj/utam-template
+Kit: [URL aprovada do repositório do kit]
 
 Passos:
 1. Confira `node -v` (>=24.22.1 <25), npm, git e `sf --version`. Se faltar algo, pare e informe.
@@ -21,7 +21,7 @@ Passos:
    `sf data query --target-org <alias> -q "SELECT IsSandbox FROM Organization"`.
    Se IsSandbox não for true, pare.
 3. Sem versão informada, descubra a última tag vX.Y.Z com
-   `git ls-remote --tags --refs https://github.com/cdavi-arj/utam-template.git`, ordenando por versão.
+   `git ls-remote --tags --refs <KIT_REPO>`, ordenando por versão.
 4. Se `.utam-kit` já existir, pare e sugira o prompt de atualização.
 5. Numa pasta temporária nova: `git clone --depth 1 --branch vX.Y.Z <URL> <tmp>`.
    Crie `.utam-kit` e rode `git -C <tmp> archive HEAD | tar -x -C <projeto>/.utam-kit`.
@@ -45,9 +45,10 @@ Nunca use produção.
 cd /caminho/projeto
 node -v && sf --version
 sf data query --target-org ALIAS -q "SELECT IsSandbox FROM Organization"   # precisa ser true
-git ls-remote --tags --refs https://github.com/cdavi-arj/utam-template.git
+KIT_REPO='<url do repositório do kit>'
+git ls-remote --tags --refs "$KIT_REPO"
 kit=$(mktemp -d)
-git clone --depth 1 --branch vX.Y.Z https://github.com/cdavi-arj/utam-template.git "$kit"
+git clone --depth 1 --branch vX.Y.Z "$KIT_REPO" "$kit"
 mkdir .utam-kit && git -C "$kit" archive HEAD | tar -x -C .utam-kit
 cd .utam-kit
 npm ci
@@ -82,7 +83,7 @@ Projeto: [caminho do projeto]
 Alias da sandbox: [alias da sandbox]
 Versão: [versão, padrão: última tag]
 
-Kit: https://github.com/cdavi-arj/utam-template
+Kit: [URL aprovada do repositório do kit]
 
 Passos:
 1. Em `.utam-kit`, rode `npm run utam -- version` e anote a versão. Pare se houver
@@ -109,9 +110,10 @@ Nunca use produção.
 
 ~~~bash
 cd /caminho/projeto/.utam-kit && npm run utam -- version
-git ls-remote --tags --refs https://github.com/cdavi-arj/utam-template.git
+KIT_REPO='<url do repositório do kit>'
+git ls-remote --tags --refs "$KIT_REPO"
 new=$(mktemp -d)
-git clone --depth 1 --branch vX.Y.Z https://github.com/cdavi-arj/utam-template.git "$new"
+git clone --depth 1 --branch vX.Y.Z "$KIT_REPO" "$new"
 # Leia "$new/CHANGELOG.md".
 cd "$new"
 npm run utam -- upgrade --target /caminho/projeto/.utam-kit           # simula

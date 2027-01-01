@@ -1,6 +1,6 @@
 {
   "name": "salesforce-utam-template",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "private": true,
   "engines": {
     "node": ">=24.22.1 <25"
@@ -11,7 +11,8 @@
     "test": "node --test test/*.test.js",
     "release:manifest": "node scripts/release-manifest.js",
     "evaluate": "node bin/utam-kit.js evaluate",
-    "release:check": "node scripts/release-manifest.js --check"
+    "release:check": "node scripts/release-manifest.js --check",
+    "audit:high": "node scripts/audit-high.js"
   },
   "devDependencies": {
     "@wdio/cli": "9.33.1",
@@ -26,7 +27,7 @@
     "css-what": "^8.1.0",
     "parse5@>=7.0.0 <8.1.1": "^8.1.1",
     "minimatch@>=7.0.0 <=11.0.7": "^11.0.31",
-    "glob@>=9.0.0 <=14.0.5": "^14.0.9",
+    "glob@>=9.0.0 <=15.0.14": "^15.0.20",
     "jsondiffpatch": "^0.7.7",
     "@puppeteer/browsers": "^3.0.0"
   }

@@ -10,6 +10,4 @@ utam-lint.sarif
 utam.project.json
 .DS_Store
 
-# Contexto local de trabalho
-worklab.project.yml
 docs/demandas/

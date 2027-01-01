@@ -9,6 +9,7 @@ const { spawnSync, execFileSync } = require('node:child_process');
 const { manifest, hash } = require('../lib/upgrade');
 const { supported } = require('../lib/node-version');
 const { changed } = require('../lib/changed');
+const { check } = require('../lib/check');
 const root = path.resolve(__dirname, '..');
 const APP = '06m000000000001AAA';
 
@@ -104,6 +105,49 @@ test('assemble monta consumidor separado, compila, confere e registra a origem',
   const load = 'global.describe=(n,f)=>f();global.it=()=>{};require(' + JSON.stringify(path.join(out, 'specs/home.spec.js')) + ')';
   assert.equal(spawnSync(process.execPath, ['-e', load], { cwd: dir, encoding: 'utf8' }).stderr, '');
   assert.match(cli(source, args()).stderr, /pasta vazia/);
+});
+
+test('check só reprova dependência do kit ou do consumidor que não resolve', t => {
+  const { consumer } = workspace(t);
+  const items = read(path.join(consumer, 'scenarios.json'));
+  const problems = dependency => {
+    put(consumer, 'scenarios.json', [{ ...items[0], dependencies: [dependency] }]);
+    return check({ baseDir: consumer, projectRoot: consumer, scenarioCatalog: 'scenarios.json' })
+      .scenarios[0].problems.filter(problem => problem.type === 'dependency');
+  };
+  for (const dependency of ['**/objects/Account/**', 'force-app/main/default/lwc/home/home.js',
+    'src/main/default/classes/Home.cls', './cases//home.json']) assert.deepEqual(problems(dependency), [], dependency);
+  for (const dependency of ['cases/gone.json', 'src/gone.utam.json', '.utam-kit/cases/home.json',
+    './.utam-kit/cases/home.json', 'support/../.utam-kit//src/home.utam.json', '.utam-kit\\cases\\home.json',
+    'tools/kit-renomeado/cases/home.json', path.basename(consumer) + '/specs/gone.spec.js'])
+    assert.match(problems(dependency)[0]?.message || '', /Dependência sem arquivo correspondente/, dependency);
+});
+
+test('assemble recusa o prefixo do kit embutido antes de publicar, mesmo escrito de outra forma', t => {
+  const { consumer, source, out, args } = workspace(t);
+  const items = read(path.join(consumer, 'scenarios.json'));
+  // "kit" é a pasta do kit de origem neste teste.
+  for (const dependency of ['.utam-kit/cases/home.json', './.utam-kit/cases/home.json',
+    'kit/specs/gone.spec.js', 'tools/kit-renomeado/src/home.utam.json']) {
+    put(consumer, 'scenarios.json', [{ ...items[0], dependencies: [dependency] }, items[1]]);
+    const run = cli(source, args());
+    assert.equal(run.status, 1, dependency);
+    assert.match(run.stderr, /Dependência do layout embutido.*Reescreva dependencies/, dependency);
+    assert.equal(fs.existsSync(out), false);
+  }
+});
+
+test('assemble aceita glob sem correspondência e dependência da aplicação fora da cópia', t => {
+  const { dir, consumer, source, out, args } = workspace(t);
+  const items = read(path.join(consumer, 'scenarios.json'));
+  items[0].dependencies.push('**/objects/Account/**', 'force-app/main/default/lwc/home/home.js');
+  put(consumer, 'scenarios.json', items);
+  put(consumer, 'force-app/main/default/lwc/home/home.js', '');
+  put(dir, 'root.json', { projectRoot: '..' });
+  const run = cli(source, args('--config', path.join(dir, 'root.json')));
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  assert.equal(run.json().check.valid, true);
+  assert.equal(fs.existsSync(path.join(out, 'force-app')), false);
 });
 
 test('assemble recusa destino, sobrescrita, origem divergente e rota inválida sem deixar cópia', t => {
@@ -332,6 +376,7 @@ test('upgrade com .npmrc próprio acusa conflito sem alterar e segue depois de m
 test('check aponta case, rota, spec e Page Object sem acessar a org', t => {
   const dir = kit(temp(t));
   const items = ['good', 'route', 'spec', 'page'].map(id => scenario(dir, id));
+  put(dir, 'src/home.utam.json', {});
   put(dir, 'pageObjects/home.js', '');
   put(dir, 'cases/route.json', { ...read(path.join(dir, 'cases/route.json')), route: '/lightning/app/{{config.missing}}' });
   fs.rmSync(path.join(dir, 'specs/spec.spec.js'));
@@ -342,7 +387,7 @@ test('check aponta case, rota, spec e Page Object sem acessar a org', t => {
   assert.equal(run.status, 1, run.stderr);
   const result = run.json();
   assert.deepEqual(result.invalid, ['route', 'spec', 'page']);
-  assert.deepEqual(result.scenarios.map(item => item.problems.map(problem => problem.type)), [[], ['case'], ['spec'], ['pageObject']]);
+  assert.deepEqual(result.scenarios.map(item => item.problems.map(problem => problem.type)), [[], ['case'], ['spec'], ['pageObject', 'dependency']]);
   put(dir, 'scenarios.json', [items[0]]);
   assert.equal(cli(dir, ['check']).status, 0);
   put(dir, 'scenarios.json', [items[0], items[0]]);
@@ -394,6 +439,7 @@ test('upgrade aplicado confere o alvo e mantém o rollback quando há case antig
   put(target, 'utam.project.json', { suites: { regression: ['specs/*.spec.js'] }, routeParams: { salesApp: APP } });
   // Without compiled Page Objects, which the consumer rebuilds after the upgrade.
   put(target, 'scenarios.json', [scenario(target, 'home')]);
+  put(target, 'src/home.utam.json', {});
   const good = cli(source, ['upgrade', '--target', target, '--apply']);
   assert.equal(good.status, 0, good.stderr);
   assert.deepEqual(good.json().check.scenarios[0].problems.map(problem => problem.type), ['pageObject']);

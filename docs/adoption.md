@@ -27,7 +27,9 @@ Sem Git na origem, copie somente os arquivos listados em `kit-manifest.json`, o 
 
 ### 2. Consumidor em repositório separado
 
-`assemble` cria uma cópia executável com os arquivos distribuídos do kit e os do consumidor. Nenhuma das origens é alterada. Este é o único modo com execução para um repositório separado. Em qualquer layout com execução, use `npm run utam -- run`, não `wdio run` direto. O preflight de sandbox, rotas e permissões roda nos dois, no `onPrepare` do `wdio.conf.js`. Só `run` confere antes se os specs carregam, limpa o console do runner, encerra os processos numa interrupção e fecha o relatório quando o runner cai. No kit, execute:
+`assemble` cria uma cópia executável com os arquivos distribuídos do kit e os do consumidor. Nenhuma das origens é alterada. Este é o único modo com execução para um repositório separado. Em qualquer layout com execução, use `npm run utam -- run`, não `wdio run` direto. O preflight de sandbox, rotas e permissões roda nos dois, no `onPrepare` do `wdio.conf.js`. Só `run` confere antes se os specs carregam, limpa o console do runner, encerra os processos numa interrupção e fecha o relatório quando o runner cai.
+
+Antes da montagem, confirme que o consumidor existe, que cada caminho de `--include` e `--config` existe, que o destino está vazio e que há ao menos um spec nas suítes configuradas. Os arquivos do kit e do consumidor citados em `dependencies` devem estar entre os copiados. No kit, execute:
 
 ~~~bash
 npm run utam -- assemble --consumer ../consumidor --dest /tmp/utam-consumidor \
@@ -41,7 +43,7 @@ npm run utam -- run --suite smoke
 - Cada `--config` sobrepõe as chaves de primeiro nível do anterior, a partir de `utam.project.example.json`. Os caminhos são relativos à pasta atual, que é a do kit em `npm run`. O resultado fica em `utam.project.json`, com acesso só do usuário.
 - `--reuse-deps` usa um link para o `node_modules` do kit em vez de `npm ci`.
 - Um `projectRoot` relativo que sairia da cópia, como `..`, vira `.` e a troca fica em `origin.projectRoot`. Um caminho absoluto é mantido. Para calcular impacto sobre o código da aplicação, use `changed` no layout 1 ou 3.
-- O comando recusa destino não vazio, dentro das origens ou que seja um link, links simbólicos em qualquer parte dos caminhos do consumidor, Page Object compilado que tenha fonte em `src`, arquivo do consumidor que substitua um do kit, origem diferente do manifesto e rota inválida. Uma falha de cópia, instalação ou compilação desfaz a montagem. Se o `check` final acusar cenário inválido, a cópia permanece para análise e o código de saída é 1.
+- O comando recusa destino não vazio, dentro das origens ou que seja um link, links simbólicos em qualquer parte dos caminhos do consumidor, Page Object compilado que tenha fonte em `src`, arquivo do consumidor que substitua um do kit, origem diferente do manifesto, rota inválida e dependência que passa pela pasta do kit embutido, como `.utam-kit/`. Uma falha de cópia, instalação ou compilação desfaz a montagem. Se o `check` final acusar cenário inválido, a cópia permanece para análise e o código de saída é 1.
 - Para atualizar o kit ou os cenários, monte de novo em outra pasta vazia. Não edite a cópia montada.
 
 `.utam-kit-origin.json` registra versão, digest do manifesto, commits e situação das duas origens, o SHA-256 de cada arquivo copiado do consumidor, o digest da lista, o de cada `--config` e o de cada Page Object compilado. O conteúdo das configurações não é gravado ali. Isso identifica a origem mesmo sem Git. `version` sai com código 1 se algo mudar, inclusive em `pageObjects`. A compilação grava a data nos arquivos, então recompilar na cópia também conta como mudança: monte de novo. Consulte [como provar a versão executada](evolution.md#provar-a-versão-executada).
@@ -62,13 +64,13 @@ Use um caminho absoluto em CI. Caminhos de specs, fábrica, appObserver, project
 
 Os caminhos em `dependencies` são relativos a `projectRoot`. No layout 1, com `projectRoot: ".."`, o gerador grava `.utam-kit/cases/nome.json` e `.utam-kit/src/nome.utam.json`. Esse catálogo não é portátil para os layouts 2 e 3: sem a pasta `.utam-kit`, `changed` registra `dependência sem arquivo correspondente`, devolve `complete: false` e `run --changed` fica bloqueado.
 
-Ao mover arquivos gerados para um repositório separado, reescreva as dependências em relação ao novo `projectRoot`. Com `projectRoot: "."`, use `cases/nome.json` e `src/nome.utam.json`. Confira com `changed` antes de usar a seleção por impacto.
+Ao mover arquivos gerados para um repositório separado, reescreva as dependências em relação ao novo `projectRoot`. Com `projectRoot: "."`, use `cases/nome.json` e `src/nome.utam.json`. `assemble` recusa dependências que passam pela pasta do kit embutido. `check` acusa arquivo do kit ou do consumidor que não resolve (cases, specs, fontes UTAM, Page Objects, fábricas e código do kit). Glob sem correspondência e arquivo da aplicação ausente não invalidam o cenário; o `changed` continua registrando como lacuna o caminho literal ausente. Confira com `changed` antes de usar a seleção por impacto.
 
 ### Configuração local
 
 O kit ignora `utam.project.json` no Git. Em repositório separado, acrescente o arquivo e `*.local.json` ao `.gitignore` do consumidor. Versione apenas um exemplo sem alias, usuários ou IDs. Se o arquivo já estava versionado, use `git rm --cached utam.project.json`. Configure `SF_ORG_ALIAS` no ambiente. Mantenha os globs compatíveis com specs/*.smoke.spec.js e specs/*.spec.js.
 
-O kit exige a faixa de Node de `engines`. `.npmrc` faz `npm ci` falhar fora dela e a CLI termina com código 1. `UTAM_ALLOW_UNSUPPORTED_NODE=1` libera somente a CLI, por decisão consciente. Mantenha registro privado e credenciais do npm em `~/.npmrc`, pois `.npmrc` é um arquivo distribuído.
+O kit exige a faixa de Node de `engines`. `.npmrc` faz `npm ci` falhar fora dela e a CLI termina com código 1. `UTAM_ALLOW_UNSUPPORTED_NODE=1` libera somente a CLI, por decisão consciente. Use `node` e `npm` da mesma instalação Node 24. Configure o registry aprovado com `npm config set registry <URL>` no ambiente ou em `~/.npmrc`; nunca grave credenciais na `.npmrc` distribuída. O lockfile usa URLs do registry público até que o ambiente corporativo comprove outra resolução.
 
 ## Descobrir e planejar
 

@@ -41,7 +41,7 @@ npm run utam -- monitor --run "$ID"
 npm run utam -- monitor --since 2h --stall 300
 ~~~
 
-`monitor` ocupa a tela do terminal e a redesenha a cada `--interval` milissegundos (padrão 1000, de 100 a 60000). No topo fica o resumo do `progress` e a linha da massa. Embaixo, o fim do log, na altura que sobrar. Sem `--run`, passa sozinho para cada execução nova. A tela anterior volta ao sair, inclusive em erro, Ctrl+C e `SIGTERM`. `NO_COLOR` desliga as cores. Sem TTY, sai texto simples a cada intervalo, sem teclas.
+`monitor` ocupa a tela do terminal e a redesenha a cada `--interval` milissegundos (padrão 1000, de 100 a 60000). No topo fica o resumo do `progress` e a linha da massa. Embaixo, o fim do log, na altura que sobrar. Sem `--run`, passa sozinho para cada execução nova. A tela anterior volta ao sair, inclusive em erro, Ctrl+C e `SIGTERM`. `NO_COLOR` desliga as cores. Sem TTY, sai texto simples a cada intervalo, sem teclas; se ainda não houver execução, informa isso e sai com código 1.
 
 Quando um cenário falha, uma faixa vermelha mostra o cenário, o último passo e a mensagem sanitizada, até a execução acabar.
 

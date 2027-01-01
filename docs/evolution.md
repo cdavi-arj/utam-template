@@ -87,7 +87,7 @@ Os casos `examples/evaluations/*.json` fixam perguntas esperadas para entradas r
 
 ## Dependências
 
-`npm audit` ainda aponta alertas nas dependências de desenvolvimento do WebdriverIO 9 e do UTAM. Não use `npm audit fix --force`, que instala o WDIO 10 e volta o UTAM para a versão 1.7.0. A migração para o WDIO 10 remove só parte dos alertas e deve ser validada em navegador real numa mudança própria.
+`npm run audit:high` consulta o registry e falha em vulnerabilidades altas ou críticas novas; a CI executa esse comando. As duas exceções transitivas em `domutils` e seu alcance estão em [SECURITY.md](../SECURITY.md). `release:check` continua offline para conferir o manifesto. Não use `npm audit fix --force`: uma migração de versão principal do WDIO exige validação própria em navegador real.
 
 ## Publicar uma versão do kit
 
