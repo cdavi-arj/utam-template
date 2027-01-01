@@ -15,7 +15,7 @@ jobs:
       run:
         shell: bash
     steps:
-      # The manifest hashes the files byte by byte, so the checkout keeps LF on every system.
+      # O manifesto calcula o hash dos arquivos byte a byte; o checkout preserva LF em todos os sistemas.
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,6 +23,7 @@ jobs:
           node-version: '24.22.1'
           cache: npm
       - run: npm ci
+      - run: npm run audit:high
       - run: npm run utam -- version
       - run: npm test
       - run: npm run compile
@@ -33,7 +34,7 @@ jobs:
       # Consumidor gerado dos exemplos, em pasta separada. Usa npm ci na cópia e não acessa a org.
       - name: Montar um consumidor separado
         run: |
-          # tar reads "D:" as a remote host, so Windows paths are converted and tar runs inside the folder.
+          # tar interpreta "D:" como host remoto; convertemos caminhos Windows e executamos dentro da pasta.
           temp="$RUNNER_TEMP"
           if command -v cygpath >/dev/null; then temp="$(cygpath -m "$RUNNER_TEMP")"; fi
           consumer="$temp/consumer"

@@ -2,6 +2,18 @@
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O projeto usa [SemVer](https://semver.org/lang/pt-BR/). Para atualizar uma cópia instalada, veja [docs/instalacao.md](docs/instalacao.md#b-atualizar-a-versão).
 
+## [1.10.0] - 2026-12-31
+
+### Adicionado
+- Playbook de agentes, guia de contribuição e checklist de migração corporativa.
+- Versão Node 24 em `.nvmrc` e `.node-version`; audit de segurança na CI.
+
+### Corrigido
+- `check` acusa dependências do kit e do consumidor que não resolvem; glob sem correspondência e arquivo da aplicação ausente continuam válidos. `assemble` recusa dependências do layout embutido com instrução de migração.
+- `audit:high` executa no Windows.
+- `monitor` sem TTY e sem execução termina com mensagem e código 1.
+- Dependências transitivas corrigidas sem trocar a versão principal do WebdriverIO.
+
 ## [1.9.0] - 2026-12-31
 
 ### Alterado
@@ -58,7 +70,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O
 ## [1.5.0] - 2026-12-30
 
 ### Adicionado
-- Relatório de evidências em HTML, com prints, player, dados da org, personas e temas (`neutral`, `itau`).
+- Relatório de evidências em HTML, com prints, player, dados da org, personas e temas configuráveis.
 - Comando `progress`, com `--watch`.
 - Comando `monitor`: progresso, log ao vivo, falha e massa numa tela.
 - No `monitor`: totais da sessão (`--since`), histórico (tecla `h`), passo do cenário atual e aviso de travamento (`--stall`) ou de launcher encerrado. O `run-start` grava o `pid`.
@@ -121,6 +133,3 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). O
 
 ### Atualização
 - Revise `cleanupRelations`, transições, persistências e passos `hidden`. Veja [migrar uma cópia](docs/adoption.md#migrar-uma-cópia).
-
-[1.5.0]: https://github.com/cdavi-arj/utam-template/compare/v1.3.0...v1.5.0
-[1.3.0]: https://github.com/cdavi-arj/utam-template/releases/tag/v1.3.0

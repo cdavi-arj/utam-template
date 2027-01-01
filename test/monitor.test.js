@@ -103,6 +103,13 @@ test('sem execução aguarda e depois segue as execuções sucessivas', t => {
   assert.doesNotMatch(output.screen(), new RegExp(one + '|FALHA'));
 });
 
+test('sem TTY e sem execução termina com código claro', async t => {
+  const { start, output } = setup(t, { tty: false });
+  const view = start();
+  assert.equal(await view.done, 1);
+  assert.match(output.text, /Nenhuma execução disponível/);
+});
+
 test('faixa de falha com passo e mensagem, filtro e dispensa', t => {
   const { dir, put, start, press, output } = setup(t);
   put(one, failing);
